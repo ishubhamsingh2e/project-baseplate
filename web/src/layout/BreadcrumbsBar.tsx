@@ -40,6 +40,7 @@ import {
   DropdownMenuTrigger,
   cn,
 } from "@platform/ui";
+import { keyNavEntries } from "./nav-keys";
 
 function resolveModulePath(moduleId: string, to: string): string {
   const clean = to.replace(/^\/+/, "");
@@ -184,6 +185,458 @@ interface BreadcrumbsBarProps {
   onOpenMobileNav?: () => void;
 }
 
+function matchBreadcrumbNav(
+  module: ModuleDef | undefined,
+  relativePath: string,
+): {
+  parentGroup?: ModuleNavItem;
+  matchedLabel?: string;
+  matchedHref?: string;
+} {
+  for (const entry of module?.nav ?? []) {
+    if (entry.type === "separator") continue;
+    if (
+      entry.to !== undefined &&
+      entry.to.replace(/^\/+/, "") === relativePath
+    ) {
+      return {
+        matchedLabel: entry.label,
+        matchedHref: resolveModulePath(module!.id, entry.to),
+      };
+    }
+    for (const child of entry.children ?? []) {
+      if (child.to.replace(/^\/+/, "") === relativePath) {
+        return {
+          parentGroup: entry,
+          matchedLabel: child.label,
+          matchedHref: resolveModulePath(module!.id, child.to),
+        };
+      }
+    }
+  }
+  return {};
+}
+
+function BreadcrumbModuleSection({
+  module,
+  moduleName,
+  moduleHref,
+  user,
+  pathname,
+  keyedModuleNav,
+  mobileModuleDrawerOpen,
+  setMobileModuleDrawerOpen,
+  onNavigate,
+}: {
+  module?: ModuleDef;
+  moduleName: string;
+  moduleHref: string;
+  user: AuthUser | null;
+  pathname: string;
+  keyedModuleNav: ReturnType<typeof keyNavEntries>;
+  mobileModuleDrawerOpen: boolean;
+  setMobileModuleDrawerOpen: (open: boolean) => void;
+  onNavigate: (path: string) => void;
+}) {
+  const hasMultipleNavItems = Boolean(
+    module &&
+      module.nav.filter(
+        (e) => e.type !== "separator" && canAccess(user, e.permission),
+      ).length > 1,
+  );
+
+  if (!hasMultipleNavItems || !module) {
+    return (
+      <Button
+        variant="ghost"
+        size="xs"
+        onClick={() => onNavigate(moduleHref)}
+        className="h-8 md:h-5 shrink-0 px-1.5 md:px-1 font-normal text-[13px] md:text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap"
+        title={moduleName}
+      >
+        {moduleName}
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <Drawer
+        open={mobileModuleDrawerOpen}
+        onOpenChange={setMobileModuleDrawerOpen}
+        showSwipeHandle
+      >
+        <DrawerTrigger
+          className="inline-flex md:hidden h-8 shrink-0 items-center gap-1 rounded-md px-1.5 font-normal text-[13px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
+          title={`${moduleName} navigation`}
+        >
+          <span>{moduleName}</span>
+          <AppIcon icon={CaretDown} size="xs" color="subtle" />
+        </DrawerTrigger>
+        <DrawerContent className="max-h-[75dvh] pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <DrawerHeader className="border-b border-border/60 pb-3 text-left">
+            <DrawerTitle>{moduleName}</DrawerTitle>
+          </DrawerHeader>
+          <div className="flex flex-col gap-1 overflow-y-auto p-3">
+            {keyedModuleNav.map(({ entry, key }) => {
+              if (entry.type === "separator") {
+                return (
+                  <hr key={key} className="my-1.5 border-0 h-px bg-border/60" />
+                );
+              }
+              if (!canAccess(user, entry.permission)) return null;
+              if (entry.children && entry.children.length > 0) {
+                const visibleChildren = entry.children.filter((c) =>
+                  canAccess(user, c.permission),
+                );
+                if (visibleChildren.length === 0) return null;
+                return (
+                  <div key={entry.to ?? entry.label} className="space-y-0.5 py-1">
+                    <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {entry.label}
+                    </div>
+                    {visibleChildren.map((child) => {
+                      const href = resolveModulePath(module.id, child.to);
+                      const active = pathname === href;
+                      return (
+                        <button
+                          key={child.to}
+                          type="button"
+                          onClick={() => {
+                            setMobileModuleDrawerOpen(false);
+                            onNavigate(href);
+                          }}
+                          className={cn(
+                            "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
+                            active
+                              ? "bg-muted font-medium text-foreground"
+                              : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                          )}
+                        >
+                          <span className="truncate">{child.label}</span>
+                          {active && (
+                            <AppIcon icon={Check} size="sm" color="default" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              }
+              if (entry.to === undefined) return null;
+              const href = resolveModulePath(module.id, entry.to);
+              const active = pathname === href;
+              return (
+                <button
+                  key={entry.to}
+                  type="button"
+                  onClick={() => {
+                    setMobileModuleDrawerOpen(false);
+                    onNavigate(href);
+                  }}
+                  className={cn(
+                    "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
+                    active
+                      ? "bg-muted font-medium text-foreground"
+                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                  )}
+                >
+                  <span className="truncate">{entry.label}</span>
+                  {active && <AppIcon icon={Check} size="sm" color="default" />}
+                </button>
+              );
+            })}
+          </div>
+        </DrawerContent>
+      </Drawer>
+
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          className="hidden md:inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-normal text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
+          title={`${moduleName} navigation`}
+        >
+          <span>{moduleName}</span>
+          <AppIcon icon={CaretDown} size="xs" color="subtle" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          className="min-w-52 max-h-96 overflow-y-auto"
+        >
+          {keyedModuleNav.map(({ entry, key }) => (
+            <NavDropdownEntry
+              key={key}
+              entry={entry}
+              moduleId={module.id}
+              pathname={pathname}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
+}
+
+function BreadcrumbGroupSection({
+  module,
+  parentGroup,
+  user,
+  pathname,
+  mobileGroupDrawerOpen,
+  setMobileGroupDrawerOpen,
+  onNavigate,
+}: {
+  module?: ModuleDef;
+  parentGroup?: ModuleNavItem;
+  user: AuthUser | null;
+  pathname: string;
+  mobileGroupDrawerOpen: boolean;
+  setMobileGroupDrawerOpen: (open: boolean) => void;
+  onNavigate: (path: string) => void;
+}) {
+  if (!parentGroup || !module) return null;
+  const visibleChildren = (parentGroup.children ?? []).filter((c) =>
+    canAccess(user, c.permission),
+  );
+
+  return (
+    <>
+      <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
+      {visibleChildren.length > 1 ? (
+        <>
+          <Drawer
+            open={mobileGroupDrawerOpen}
+            onOpenChange={setMobileGroupDrawerOpen}
+            showSwipeHandle
+          >
+            <DrawerTrigger
+              className="inline-flex md:hidden h-8 shrink-0 items-center gap-1 rounded-md px-1.5 font-normal text-[13px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
+              title={parentGroup.label}
+            >
+              <span>{parentGroup.label}</span>
+              <AppIcon icon={CaretDown} size="xs" color="subtle" />
+            </DrawerTrigger>
+            <DrawerContent className="max-h-[75dvh] pb-[calc(1rem+env(safe-area-inset-bottom))]">
+              <DrawerHeader className="border-b border-border/60 pb-3 text-left">
+                <DrawerTitle>{parentGroup.label}</DrawerTitle>
+              </DrawerHeader>
+              <div className="flex flex-col gap-1 overflow-y-auto p-3">
+                {visibleChildren.map((child) => {
+                  const href = resolveModulePath(module.id, child.to);
+                  const active = pathname === href;
+                  return (
+                    <button
+                      key={child.to}
+                      type="button"
+                      onClick={() => {
+                        setMobileGroupDrawerOpen(false);
+                        onNavigate(href);
+                      }}
+                      className={cn(
+                        "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
+                        active
+                          ? "bg-muted font-medium text-foreground"
+                          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                      )}
+                    >
+                      <span className="truncate">{child.label}</span>
+                      {active && (
+                        <AppIcon icon={Check} size="sm" color="default" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </DrawerContent>
+          </Drawer>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              className="hidden md:inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-normal text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
+              title={parentGroup.label}
+            >
+              <span>{parentGroup.label}</span>
+              <AppIcon icon={CaretDown} size="xs" color="subtle" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-48">
+              {visibleChildren.map((child) => (
+                <NavDropdownChild
+                  key={child.to}
+                  label={child.label}
+                  to={child.to}
+                  permission={child.permission}
+                  moduleId={module.id}
+                  pathname={pathname}
+                  onNavigate={onNavigate}
+                />
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </>
+      ) : (
+        <span
+          className="shrink-0 px-1.5 md:px-1 font-normal text-[13px] md:text-[11px] text-muted-foreground whitespace-nowrap"
+          title={parentGroup.label}
+        >
+          {parentGroup.label}
+        </span>
+      )}
+    </>
+  );
+}
+
+function formatSegmentLabel(segment?: string) {
+  return segment
+    ?.replace(/[-_]/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function deriveBreadcrumbData(module: ModuleDef | undefined, pathname: string) {
+  const segments = pathname.split("?")[0].split("/").filter(Boolean);
+  const moduleName = module?.name ?? module?.id ?? "Workspace";
+  const moduleHref = module ? `/${module.id}` : "/";
+
+  const relativePath = segments.slice(1).join("/");
+  const { parentGroup, matchedLabel, matchedHref } = matchBreadcrumbNav(
+    module,
+    relativePath,
+  );
+  const pageSegment = segments[1];
+  const subSegment = parentGroup ? undefined : segments[2];
+  const pageLabel = matchedLabel ?? formatSegmentLabel(pageSegment);
+  const defaultPageHref = pageSegment
+    ? `/${module?.id}/${pageSegment}`
+    : `/${module?.id}`;
+  const pageHref = matchedHref ?? (module ? defaultPageHref : "/");
+  const subLabel = formatSegmentLabel(subSegment);
+
+  return {
+    segments,
+    moduleName,
+    moduleHref,
+    parentGroup,
+    matchedLabel,
+    matchedHref,
+    pageSegment,
+    subSegment,
+    pageLabel,
+    pageHref,
+    subLabel,
+  };
+}
+
+function BreadcrumbTrail({
+  segments,
+  module,
+  moduleName,
+  moduleHref,
+  user,
+  pathname,
+  keyedModuleNav,
+  mobileModuleDrawerOpen,
+  setMobileModuleDrawerOpen,
+  parentGroup,
+  mobileGroupDrawerOpen,
+  setMobileGroupDrawerOpen,
+  pageSegment,
+  matchedLabel,
+  pageHref,
+  pageLabel,
+  subSegment,
+  subLabel,
+  onNavigate,
+}: {
+  segments: string[];
+  module?: ModuleDef;
+  moduleName: string;
+  moduleHref: string;
+  user: AuthUser | null;
+  pathname: string;
+  keyedModuleNav: ReturnType<typeof keyNavEntries>;
+  mobileModuleDrawerOpen: boolean;
+  setMobileModuleDrawerOpen: (open: boolean) => void;
+  parentGroup?: ModuleNavItem;
+  mobileGroupDrawerOpen: boolean;
+  setMobileGroupDrawerOpen: (open: boolean) => void;
+  pageSegment?: string;
+  matchedLabel?: string;
+  pageHref: string;
+  pageLabel?: string;
+  subSegment?: string;
+  subLabel?: string;
+  onNavigate: (path: string) => void;
+}) {
+  if (segments.length === 0) {
+    return (
+      <>
+        <span className="font-normal text-[13px] md:text-[11px] text-muted-foreground shrink-0">
+          Project Baseplate
+        </span>
+        <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
+        <span className="text-foreground/80 font-normal text-[13px] md:text-[11px] shrink-0">
+          Workspace
+        </span>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <BreadcrumbModuleSection
+        module={module}
+        moduleName={moduleName}
+        moduleHref={moduleHref}
+        user={user}
+        pathname={pathname}
+        keyedModuleNav={keyedModuleNav}
+        mobileModuleDrawerOpen={mobileModuleDrawerOpen}
+        setMobileModuleDrawerOpen={setMobileModuleDrawerOpen}
+        onNavigate={onNavigate}
+      />
+
+      <BreadcrumbGroupSection
+        module={module}
+        parentGroup={parentGroup}
+        user={user}
+        pathname={pathname}
+        mobileGroupDrawerOpen={mobileGroupDrawerOpen}
+        setMobileGroupDrawerOpen={setMobileGroupDrawerOpen}
+        onNavigate={onNavigate}
+      />
+
+      {(pageSegment || matchedLabel) && (
+        <>
+          <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
+          <Button
+            variant="ghost"
+            size="xs"
+            onClick={() => onNavigate(pageHref)}
+            className={cn(
+              "h-8 md:h-5 shrink-0 px-1.5 md:px-1 font-normal text-[13px] md:text-[11px] hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap",
+              !subSegment ? "text-foreground font-medium" : "text-muted-foreground",
+            )}
+            title={pageLabel}
+          >
+            {pageLabel}
+          </Button>
+        </>
+      )}
+
+      {subSegment && (
+        <>
+          <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
+          <span
+            className="shrink-0 text-foreground font-medium whitespace-nowrap"
+            title={subLabel}
+          >
+            {subLabel}
+          </span>
+        </>
+      )}
+    </>
+  );
+}
+
 export function BreadcrumbsBar({
   module,
   pathname,
@@ -191,72 +644,34 @@ export function BreadcrumbsBar({
 }: BreadcrumbsBarProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const segments = pathname.split("?")[0].split("/").filter(Boolean);
-
-  const moduleName = module?.name ?? module?.id ?? "Workspace";
-  const moduleHref = module ? `/${module.id}` : "/";
-
-  const relativePath = segments.slice(1).join("/");
-  const findNavMatch = (): {
-    parentGroup?: ModuleNavItem;
-    matchedLabel?: string;
-    matchedHref?: string;
-  } => {
-    for (const entry of module?.nav ?? []) {
-      if (entry.type === "separator") continue;
-      if (
-        entry.to !== undefined &&
-        entry.to.replace(/^\/+/, "") === relativePath
-      ) {
-        return {
-          matchedLabel: entry.label,
-          matchedHref: resolveModulePath(module!.id, entry.to),
-        };
-      }
-      for (const child of entry.children ?? []) {
-        if (child.to.replace(/^\/+/, "") === relativePath) {
-          return {
-            parentGroup: entry,
-            matchedLabel: child.label,
-            matchedHref: resolveModulePath(module!.id, child.to),
-          };
-        }
-      }
-    }
-    return {};
-  };
-
-  const { parentGroup, matchedLabel, matchedHref } = findNavMatch();
-  const pageSegment = segments[1];
-  const subSegment = parentGroup ? undefined : segments[2];
-  const pageLabel =
-    matchedLabel ??
-    pageSegment
-      ?.replace(/[-_]/g, " ")
-      .replace(/\b\w/g, (c) => c.toUpperCase());
-  const pageHref =
-    matchedHref ??
-    (module
-      ? pageSegment
-        ? `/${module.id}/${pageSegment}`
-        : `/${module.id}`
-      : "/");
-
-  const subLabel = subSegment
-    ?.replace(/[-_]/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
+  const data = deriveBreadcrumbData(module, pathname);
 
   const [historyIndex, setHistoryIndex] = React.useState<number>(0);
   const [maxHistoryIndex, setMaxHistoryIndex] = React.useState<number>(0);
-  const [mobileModuleDrawerOpen, setMobileModuleDrawerOpen] =
-    React.useState(false);
-  const [mobileGroupDrawerOpen, setMobileGroupDrawerOpen] =
-    React.useState(false);
-
-  React.useEffect(() => {
-    setMobileModuleDrawerOpen(false);
-    setMobileGroupDrawerOpen(false);
-  }, [pathname]);
+  const [mobileDrawerState, setMobileDrawerState] = React.useState<{
+    path: string;
+    kind: "module" | "group";
+  } | null>(null);
+  const mobileModuleDrawerOpen =
+    mobileDrawerState?.path === pathname && mobileDrawerState.kind === "module";
+  const mobileGroupDrawerOpen =
+    mobileDrawerState?.path === pathname && mobileDrawerState.kind === "group";
+  const setMobileModuleDrawerOpen = React.useCallback(
+    (open: boolean) => {
+      setMobileDrawerState(open ? { path: pathname, kind: "module" } : null);
+    },
+    [pathname],
+  );
+  const setMobileGroupDrawerOpen = React.useCallback(
+    (open: boolean) => {
+      setMobileDrawerState(open ? { path: pathname, kind: "group" } : null);
+    },
+    [pathname],
+  );
+  const keyedModuleNav = React.useMemo(
+    () => (module ? keyNavEntries(module.nav) : []),
+    [module],
+  );
 
   React.useEffect(() => {
     if (typeof window !== "undefined") {
@@ -267,12 +682,12 @@ export function BreadcrumbsBar({
     }
   }, [pathname]);
 
-  const canGoBack = Boolean(subSegment) || historyIndex > 0;
+  const canGoBack = Boolean(data.subSegment) || historyIndex > 0;
   const canGoForward = maxHistoryIndex > historyIndex;
 
   const handleBack = () => {
-    if (subSegment && matchedHref) {
-      navigate(matchedHref);
+    if (data.subSegment && data.matchedHref) {
+      navigate(data.matchedHref);
     } else if (typeof window !== "undefined" && window.history.length > 1) {
       window.history.back();
     }
@@ -305,7 +720,7 @@ export function BreadcrumbsBar({
           disabled={!canGoBack}
           onClick={handleBack}
           className="size-5 p-0 text-muted-foreground hover:text-foreground hover:bg-muted/60 disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-          title={subSegment ? `Back to ${pageLabel}` : "Go back"}
+          title={data.subSegment ? `Back to ${data.pageLabel}` : "Go back"}
           aria-label="Back"
         >
           <AppIcon icon={ArrowLeft} size="xs" color="inherit" />
@@ -324,319 +739,18 @@ export function BreadcrumbsBar({
       </div>
 
       <div className="flex flex-1 items-center gap-1.5 min-w-0 overflow-x-auto no-scrollbar whitespace-nowrap text-muted-foreground">
-        {segments.length === 0 ? (
-          <>
-            <span className="font-normal text-[13px] md:text-[11px] text-muted-foreground shrink-0">
-              Project Baseplate
-            </span>
-            <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
-            <span className="text-foreground/80 font-normal text-[13px] md:text-[11px] shrink-0">
-              Workspace
-            </span>
-          </>
-        ) : (
-          <>
-            {module &&
-            module.nav.filter(
-              (e) => e.type !== "separator" && canAccess(user, e.permission),
-            ).length > 1 ? (
-              <>
-                <Drawer
-                  open={mobileModuleDrawerOpen}
-                  onOpenChange={setMobileModuleDrawerOpen}
-                  showSwipeHandle
-                >
-                  <DrawerTrigger
-                    className="inline-flex md:hidden h-8 shrink-0 items-center gap-1 rounded-md px-1.5 font-normal text-[13px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
-                    title={`${moduleName} navigation`}
-                  >
-                    <span>{moduleName}</span>
-                    <AppIcon icon={CaretDown} size="xs" color="subtle" />
-                  </DrawerTrigger>
-                  <DrawerContent className="max-h-[75dvh] pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                    <DrawerHeader className="border-b border-border/60 pb-3 text-left">
-                      <DrawerTitle>{moduleName}</DrawerTitle>
-                    </DrawerHeader>
-                    <div className="flex flex-col gap-1 overflow-y-auto p-3">
-                      {module.nav.map((entry, idx) => {
-                        if (entry.type === "separator") {
-                          return (
-                            <div
-                              key={`m-sep-${idx}`}
-                              role="separator"
-                              className="my-1.5 h-px bg-border/60"
-                            />
-                          );
-                        }
-                        if (!canAccess(user, entry.permission)) return null;
-                        if (entry.children && entry.children.length > 0) {
-                          const visibleChildren = entry.children.filter((c) =>
-                            canAccess(user, c.permission),
-                          );
-                          if (visibleChildren.length === 0) return null;
-                          return (
-                            <div
-                              key={entry.to ?? entry.label}
-                              className="space-y-0.5 py-1"
-                            >
-                              <div className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                                {entry.label}
-                              </div>
-                              {visibleChildren.map((child) => {
-                                const href = resolveModulePath(
-                                  module.id,
-                                  child.to,
-                                );
-                                const active = pathname === href;
-                                return (
-                                  <button
-                                    key={child.to}
-                                    type="button"
-                                    onClick={() => {
-                                      setMobileModuleDrawerOpen(false);
-                                      navigate(href);
-                                    }}
-                                    className={cn(
-                                      "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
-                                      active
-                                        ? "bg-muted font-medium text-foreground"
-                                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                                    )}
-                                  >
-                                    <span className="truncate">
-                                      {child.label}
-                                    </span>
-                                    {active && (
-                                      <AppIcon
-                                        icon={Check}
-                                        size="sm"
-                                        color="default"
-                                      />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          );
-                        }
-                        if (entry.to === undefined) return null;
-                        const href = resolveModulePath(module.id, entry.to);
-                        const active = pathname === href;
-                        return (
-                          <button
-                            key={entry.to}
-                            type="button"
-                            onClick={() => {
-                              setMobileModuleDrawerOpen(false);
-                              navigate(href);
-                            }}
-                            className={cn(
-                              "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
-                              active
-                                ? "bg-muted font-medium text-foreground"
-                                : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                            )}
-                          >
-                            <span className="truncate">{entry.label}</span>
-                            {active && (
-                              <AppIcon
-                                icon={Check}
-                                size="sm"
-                                color="default"
-                              />
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </DrawerContent>
-                </Drawer>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    className="hidden md:inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-normal text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
-                    title={`${moduleName} navigation`}
-                  >
-                    <span>{moduleName}</span>
-                    <AppIcon icon={CaretDown} size="xs" color="subtle" />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="start"
-                    className="min-w-52 max-h-96 overflow-y-auto"
-                  >
-                    {module.nav.map((entry, idx) => (
-                      <NavDropdownEntry
-                        key={
-                          entry.type === "separator"
-                            ? `sep-${idx}`
-                            : (entry.to ?? entry.label)
-                        }
-                        entry={entry}
-                        moduleId={module.id}
-                        pathname={pathname}
-                        onNavigate={(path) => navigate(path)}
-                      />
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </>
-            ) : (
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => navigate(moduleHref)}
-                className="h-8 md:h-5 shrink-0 px-1.5 md:px-1 font-normal text-[13px] md:text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap"
-                title={moduleName}
-              >
-                {moduleName}
-              </Button>
-            )}
-
-            {parentGroup &&
-              module &&
-              (() => {
-                const visibleChildren = (parentGroup.children ?? []).filter(
-                  (c) => canAccess(user, c.permission),
-                );
-                return (
-                  <>
-                    <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
-                    {visibleChildren.length > 1 ? (
-                      <>
-                        <Drawer
-                          open={mobileGroupDrawerOpen}
-                          onOpenChange={setMobileGroupDrawerOpen}
-                          showSwipeHandle
-                        >
-                          <DrawerTrigger
-                            className="inline-flex md:hidden h-8 shrink-0 items-center gap-1 rounded-md px-1.5 font-normal text-[13px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
-                            title={parentGroup.label}
-                          >
-                            <span>{parentGroup.label}</span>
-                            <AppIcon
-                              icon={CaretDown}
-                              size="xs"
-                              color="subtle"
-                            />
-                          </DrawerTrigger>
-                          <DrawerContent className="max-h-[75dvh] pb-[calc(1rem+env(safe-area-inset-bottom))]">
-                            <DrawerHeader className="border-b border-border/60 pb-3 text-left">
-                              <DrawerTitle>{parentGroup.label}</DrawerTitle>
-                            </DrawerHeader>
-                            <div className="flex flex-col gap-1 overflow-y-auto p-3">
-                              {visibleChildren.map((child) => {
-                                const href = resolveModulePath(
-                                  module.id,
-                                  child.to,
-                                );
-                                const active = pathname === href;
-                                return (
-                                  <button
-                                    key={child.to}
-                                    type="button"
-                                    onClick={() => {
-                                      setMobileGroupDrawerOpen(false);
-                                      navigate(href);
-                                    }}
-                                    className={cn(
-                                      "flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm transition-colors cursor-pointer",
-                                      active
-                                        ? "bg-muted font-medium text-foreground"
-                                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground",
-                                    )}
-                                  >
-                                    <span className="truncate">
-                                      {child.label}
-                                    </span>
-                                    {active && (
-                                      <AppIcon
-                                        icon={Check}
-                                        size="sm"
-                                        color="default"
-                                      />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </DrawerContent>
-                        </Drawer>
-
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            className="hidden md:inline-flex h-5 shrink-0 items-center gap-1 rounded px-1 font-normal text-[11px] text-muted-foreground hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap outline-none"
-                            title={parentGroup.label}
-                          >
-                            <span>{parentGroup.label}</span>
-                            <AppIcon
-                              icon={CaretDown}
-                              size="xs"
-                              color="subtle"
-                            />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="start"
-                            className="min-w-48"
-                          >
-                            {visibleChildren.map((child) => (
-                              <NavDropdownChild
-                                key={child.to}
-                                label={child.label}
-                                to={child.to}
-                                permission={child.permission}
-                                moduleId={module.id}
-                                pathname={pathname}
-                                onNavigate={(path) => navigate(path)}
-                              />
-                            ))}
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </>
-                    ) : (
-                      <span
-                        className="shrink-0 px-1.5 md:px-1 font-normal text-[13px] md:text-[11px] text-muted-foreground whitespace-nowrap"
-                        title={parentGroup.label}
-                      >
-                        {parentGroup.label}
-                      </span>
-                    )}
-                  </>
-                );
-              })()}
-
-            {(pageSegment || matchedLabel) && (
-              <>
-                <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => navigate(pageHref)}
-                  className={cn(
-                    "h-8 md:h-5 shrink-0 px-1.5 md:px-1 font-normal text-[13px] md:text-[11px] hover:text-foreground hover:bg-muted/50 cursor-pointer whitespace-nowrap",
-                    !subSegment
-                      ? "text-foreground font-medium"
-                      : "text-muted-foreground",
-                  )}
-                  title={pageLabel}
-                >
-                  {pageLabel}
-                </Button>
-              </>
-            )}
-
-            {subSegment && (
-              <>
-                <AppIcon icon={ChevronRight} size="xs" color="subtle" className="shrink-0" />
-                <span
-                  className="shrink-0 text-foreground font-medium whitespace-nowrap"
-                  title={subLabel}
-                >
-                  {subLabel}
-                </span>
-              </>
-            )}
-          </>
-        )}
+        <BreadcrumbTrail
+          {...data}
+          module={module}
+          user={user}
+          pathname={pathname}
+          keyedModuleNav={keyedModuleNav}
+          mobileModuleDrawerOpen={mobileModuleDrawerOpen}
+          setMobileModuleDrawerOpen={setMobileModuleDrawerOpen}
+          mobileGroupDrawerOpen={mobileGroupDrawerOpen}
+          setMobileGroupDrawerOpen={setMobileGroupDrawerOpen}
+          onNavigate={navigate}
+        />
       </div>
     </div>
   );

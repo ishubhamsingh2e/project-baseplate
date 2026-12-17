@@ -1,14 +1,6 @@
 import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   AppIcon,
   Badge,
   Button,
@@ -27,6 +19,7 @@ import {
   type FilterValues,
   type FormFieldConfig,
 } from "@platform/ui";
+import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
 import { PencilSimple, Plus, Trash } from "@phosphor-icons/react";
 import {
   createReportTemplate,
@@ -70,6 +63,222 @@ interface TemplateFormValues {
   typstSource: string;
   fileBase64: string;
   fileName: string;
+}
+
+const TEMPLATE_FORM_FIELDS: FormFieldConfig<TemplateFormValues>[] = [
+  {
+    name: "name",
+    label: "Template Name",
+    type: "text",
+    placeholder: "e.g. Monthly Executive PDF",
+    required: true,
+    validation: {
+      required: "Template name is required.",
+    },
+  },
+  {
+    name: "format",
+    label: "Format",
+    type: "select",
+    required: true,
+    options: [
+      { label: "Typst PDF (.typ)", value: "typst" },
+      { label: "Microsoft Word (.docx)", value: "docx" },
+      { label: "OpenDocument Text (.odt)", value: "odt" },
+    ],
+  },
+  {
+    name: "typstSource",
+    label: "Typst Source (reads data.json)",
+    type: "textarea",
+    rows: 14,
+    visibleWhen: { field: "format", operator: "equals", value: "typst" },
+  },
+  {
+    name: "fileBase64",
+    label: "Template File (.docx / .odt)",
+    description:
+      "Supports {{report.title}} and {{#each rows}}...{{/each}} placeholders.",
+    type: "custom",
+    visibleWhen: {
+      field: "format",
+      operator: "notEquals",
+      value: "typst",
+    },
+    render: ({ onChange, form }) => {
+      const currentFormat = form.watch("format");
+      const currentFileName = form.watch("fileName");
+      return (
+        <div className="space-y-1.5">
+          <Input
+            type="file"
+            accept={currentFormat === "docx" ? ".docx" : ".odt"}
+            className="h-9 text-xs"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              form.setValue("fileName", file.name);
+              const reader = new FileReader();
+              reader.onload = () => {
+                const res =
+                  typeof reader.result === "string" ? reader.result : "";
+                const comma = res.indexOf(",");
+                onChange(comma >= 0 ? res.slice(comma + 1) : res);
+              };
+              reader.readAsDataURL(file);
+            }}
+          />
+          {currentFileName && (
+            <div className="text-[11px] text-muted-foreground">
+              Selected: {currentFileName}
+            </div>
+          )}
+        </div>
+      );
+    },
+  },
+];
+
+function buildTemplateColumns(
+  onEdit: (t: ReportTemplate) => void,
+  onDelete: (t: ReportTemplate) => void,
+): ColumnDef<ReportTemplate>[] {
+  return [
+    {
+      id: "name",
+      header: "Name",
+      accessorFn: (t) => t.name,
+      cell: ({ row }) => (
+        <span className="text-xs font-medium text-foreground">
+          {row.original.name}
+        </span>
+      ),
+    },
+    {
+      id: "format",
+      header: "Format",
+      accessorFn: (t) => t.format,
+      cell: ({ row }) => (
+        <Badge variant="outline" className="text-[11px] uppercase">
+          {row.original.format}
+        </Badge>
+      ),
+    },
+    {
+      id: "updatedAt",
+      header: "Updated",
+      accessorFn: (t) => t.updatedAt,
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {new Date(row.original.updatedAt).toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div
+          className="flex items-center justify-end gap-1"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            title="Edit template"
+            onClick={() => onEdit(row.original)}
+          >
+            <AppIcon icon={PencilSimple} size="sm" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            title="Delete template"
+            className="text-destructive hover:text-destructive"
+            onClick={() => onDelete(row.original)}
+          >
+            <AppIcon icon={Trash} size="sm" />
+          </Button>
+        </div>
+      ),
+    },
+  ];
+}
+
+function TemplateSidePanel({
+  editing,
+  isNew,
+  isSaving,
+  onClose,
+  onSubmit,
+}: {
+  editing: TemplateFormValues | null;
+  isNew: boolean;
+  isSaving: boolean;
+  onClose: () => void;
+  onSubmit: (values: TemplateFormValues) => Promise<void>;
+}) {
+  return (
+    <DockedSidePanel>
+      <DockedSidePanelHeader onClose={onClose}>
+        <DockedSidePanelTitle>
+          {isNew ? "New Template" : "Edit Template"}
+        </DockedSidePanelTitle>
+        <DockedSidePanelDescription>
+          Configure Typst PDF source or upload a .docx / .odt template.
+        </DockedSidePanelDescription>
+      </DockedSidePanelHeader>
+      <DockedSidePanelBody className="p-4">
+        {editing && (
+          <FormEngine<any, TemplateFormValues>
+            key={editing.id || "new-template"}
+            fields={TEMPLATE_FORM_FIELDS}
+            defaultValues={editing}
+            view="plain"
+            orientation="vertical"
+            density="compact"
+            syncWithUrl={false}
+            onSubmit={async ({ data: values }) => {
+              if (
+                !values.id &&
+                values.format !== "typst" &&
+                !values.fileBase64
+              ) {
+                throw new Error("Please upload a .docx or .odt template file.");
+              }
+              await onSubmit({ ...values, id: editing.id });
+            }}
+            footer={({ isSubmitting }) => (
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={onClose}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isSubmitting || isSaving}
+                >
+                  {isSaving
+                    ? "Saving..."
+                    : isNew
+                      ? "Save Template"
+                      : "Update Template"}
+                </Button>
+              </div>
+            )}
+          />
+        )}
+      </DockedSidePanelBody>
+    </DockedSidePanel>
+  );
 }
 
 export function TemplatesPage() {
@@ -151,83 +360,6 @@ export function TemplatesPage() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  const formFields = React.useMemo<FormFieldConfig<TemplateFormValues>[]>(
-    () => [
-      {
-        name: "name",
-        label: "Template Name",
-        type: "text",
-        placeholder: "e.g. Monthly Executive PDF",
-        required: true,
-        validation: {
-          required: "Template name is required.",
-        },
-      },
-      {
-        name: "format",
-        label: "Format",
-        type: "select",
-        required: true,
-        options: [
-          { label: "Typst PDF (.typ)", value: "typst" },
-          { label: "Microsoft Word (.docx)", value: "docx" },
-          { label: "OpenDocument Text (.odt)", value: "odt" },
-        ],
-      },
-      {
-        name: "typstSource",
-        label: "Typst Source (reads data.json)",
-        type: "textarea",
-        rows: 14,
-        visibleWhen: { field: "format", operator: "equals", value: "typst" },
-      },
-      {
-        name: "fileBase64",
-        label: "Template File (.docx / .odt)",
-        description:
-          "Supports {{report.title}} and {{#each rows}}...{{/each}} placeholders.",
-        type: "custom",
-        visibleWhen: {
-          field: "format",
-          operator: "notEquals",
-          value: "typst",
-        },
-        render: ({ onChange, form }) => {
-          const currentFormat = form.watch("format");
-          const currentFileName = form.watch("fileName");
-          return (
-            <div className="space-y-1.5">
-              <Input
-                type="file"
-                accept={currentFormat === "docx" ? ".docx" : ".odt"}
-                className="h-9 text-xs"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  form.setValue("fileName", file.name);
-                  const reader = new FileReader();
-                  reader.onload = () => {
-                    const res =
-                      typeof reader.result === "string" ? reader.result : "";
-                    const comma = res.indexOf(",");
-                    onChange(comma >= 0 ? res.slice(comma + 1) : res);
-                  };
-                  reader.readAsDataURL(file);
-                }}
-              />
-              {currentFileName && (
-                <div className="text-[11px] text-muted-foreground">
-                  Selected: {currentFileName}
-                </div>
-              )}
-            </div>
-          );
-        },
-      },
-    ],
-    [],
-  );
-
   const filteredTemplates = React.useMemo(() => {
     const q = search.trim().toLowerCase();
     const fmtFilter =
@@ -242,129 +374,20 @@ export function TemplatesPage() {
   }, [templatesQuery.data, search, filterValues]);
 
   const columns = React.useMemo<ColumnDef<ReportTemplate>[]>(
-    () => [
-      {
-        id: "name",
-        header: "Name",
-        accessorFn: (t) => t.name,
-        cell: ({ row }) => (
-          <span className="text-xs font-medium text-foreground">
-            {row.original.name}
-          </span>
-        ),
-      },
-      {
-        id: "format",
-        header: "Format",
-        accessorFn: (t) => t.format,
-        cell: ({ row }) => (
-          <Badge variant="outline" className="text-[11px] uppercase">
-            {row.original.format}
-          </Badge>
-        ),
-      },
-      {
-        id: "updatedAt",
-        header: "Updated",
-        accessorFn: (t) => t.updatedAt,
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">
-            {new Date(row.original.updatedAt).toLocaleString()}
-          </span>
-        ),
-      },
-      {
-        id: "actions",
-        header: "",
-        enableSorting: false,
-        cell: ({ row }) => (
-          <div
-            className="flex items-center justify-end gap-1"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Edit template"
-              onClick={() => openEdit(row.original)}
-            >
-              <AppIcon icon={PencilSimple} size="sm" />
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              title="Delete template"
-              className="text-destructive hover:text-destructive"
-              onClick={() => setConfirmDelete(row.original)}
-            >
-              <AppIcon icon={Trash} size="sm" />
-            </Button>
-          </div>
-        ),
-      },
-    ],
+    () => buildTemplateColumns(openEdit, setConfirmDelete),
     [openEdit],
   );
 
   const sidePanel = (
-    <DockedSidePanel>
-      <DockedSidePanelHeader onClose={closePanel}>
-        <DockedSidePanelTitle>
-          {isNew ? "New Template" : "Edit Template"}
-        </DockedSidePanelTitle>
-        <DockedSidePanelDescription>
-          Configure Typst PDF source or upload a .docx / .odt template.
-        </DockedSidePanelDescription>
-      </DockedSidePanelHeader>
-      <DockedSidePanelBody className="p-4">
-        {editing && (
-          <FormEngine<any, TemplateFormValues>
-            key={editing.id || "new-template"}
-            fields={formFields}
-            defaultValues={editing}
-            view="plain"
-            orientation="vertical"
-            density="compact"
-            syncWithUrl={false}
-            onSubmit={async ({ data: values }) => {
-              if (
-                !values.id &&
-                values.format !== "typst" &&
-                !values.fileBase64
-              ) {
-                throw new Error("Please upload a .docx or .odt template file.");
-              }
-              await saveMutation.mutateAsync({ ...values, id: editing.id });
-            }}
-            footer={({ isSubmitting }) => (
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={closePanel}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isSubmitting || saveMutation.isPending}
-                >
-                  {saveMutation.isPending
-                    ? "Saving..."
-                    : isNew
-                      ? "Save Template"
-                      : "Update Template"}
-                </Button>
-              </div>
-            )}
-          />
-        )}
-      </DockedSidePanelBody>
-    </DockedSidePanel>
+    <TemplateSidePanel
+      editing={editing}
+      isNew={isNew}
+      isSaving={saveMutation.isPending}
+      onClose={closePanel}
+      onSubmit={async (values) => {
+        await saveMutation.mutateAsync(values);
+      }}
+    />
   );
 
   return (
@@ -423,38 +446,25 @@ export function TemplatesPage() {
         </WorkspacePageLayout>
       </EntityPage>
 
-      <AlertDialog
+      <DeleteConfirmDialog
         open={Boolean(confirmDelete)}
         onOpenChange={(open) => {
           if (!open) setConfirmDelete(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete template?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will remove template <strong>{confirmDelete?.name}</strong>.
-              Reports referencing it will fall back to default output.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deleteMutation.isPending}>
-              Cancel
-            </AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={deleteMutation.isPending}
-              onClick={() => {
-                if (confirmDelete) {
-                  deleteMutation.mutate(confirmDelete.id);
-                }
-              }}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title="Delete template?"
+        description={
+          <>
+            This will remove template <strong>{confirmDelete?.name}</strong>.
+            Reports referencing it will fall back to default output.
+          </>
+        }
+        isPending={deleteMutation.isPending}
+        onConfirm={() => {
+          if (confirmDelete) {
+            deleteMutation.mutate(confirmDelete.id);
+          }
+        }}
+      />
     </>
   );
 }

@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
   Button,
@@ -26,29 +27,25 @@ interface SSOProviderPublic {
   name: string;
 }
 
+const EMPTY_SSO_PROVIDERS: SSOProviderPublic[] = [];
+
 export function LoginForm({ className }: { className?: string }) {
   const { login, verifyMfa } = useAuth();
   const [mfaRequired, setMfaRequired] = React.useState(false);
   const [mfaCode, setMfaCode] = React.useState("");
   const [mfaSubmitting, setMfaSubmitting] = React.useState(false);
-  const [ssoProviders, setSsoProviders] = React.useState<SSOProviderPublic[]>(
-    [],
-  );
-
-  React.useEffect(() => {
-    let active = true;
-    fetch("/api/auth/sso/providers", { credentials: "include" })
-      .then((res) => (res.ok ? res.json() : []))
-      .then((list: SSOProviderPublic[]) => {
-        if (active && Array.isArray(list)) {
-          setSsoProviders(list);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const { data: ssoProviders = EMPTY_SSO_PROVIDERS } = useQuery({
+    queryKey: ["auth", "ssoProviders"],
+    queryFn: async () => {
+      const res = await fetch("/api/auth/sso/providers", {
+        credentials: "include",
+      });
+      if (!res.ok) return [];
+      const list = (await res.json()) as unknown;
+      return Array.isArray(list) ? (list as SSOProviderPublic[]) : [];
+    },
+    retry: false,
+  });
 
   const loginFields = React.useMemo<FormFieldConfig<LoginValues>[]>(
     () => [

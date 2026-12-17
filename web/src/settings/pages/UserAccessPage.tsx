@@ -47,7 +47,265 @@ interface UserFormValues {
   roleIds: string[];
 }
 
-export function UserAccessPage() {
+function buildUserAccessColumns({
+  currentUserId,
+  canWrite,
+  roleNameById,
+  onDelete,
+}: {
+  currentUserId?: string;
+  canWrite: boolean;
+  roleNameById: Map<string, string>;
+  onDelete: (user: UserAccessView) => void;
+}): ColumnDef<UserAccessView>[] {
+  return [
+    {
+      accessorKey: "email",
+      header: "User",
+      cell: ({ row }) => (
+        <div className="flex items-center gap-2">
+          <span className="font-medium text-foreground">
+            {row.original.email}
+          </span>
+          {currentUserId === row.original.id && (
+            <span className="text-[11px] text-muted-foreground">(you)</span>
+          )}
+          {row.original.isSuperAdmin && (
+            <Badge variant="default" className="text-[10px]">
+              Super Admin
+            </Badge>
+          )}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "userType",
+      header: "Type",
+      cell: ({ row }) => (
+        <Badge variant="outline" className="text-[11px]">
+          {row.original.userType}
+        </Badge>
+      ),
+    },
+    {
+      accessorKey: "roleIds",
+      header: "Assigned Roles",
+      cell: ({ row }) => (
+        <div className="flex flex-wrap gap-1">
+          {row.original.isSuperAdmin ? (
+            <Badge variant="secondary" className="text-[10px]">
+              All Permissions
+            </Badge>
+          ) : row.original.roleIds.length === 0 ? (
+            <span className="text-xs text-muted-foreground">None</span>
+          ) : (
+            row.original.roleIds.map((rid) => (
+              <Badge key={rid} variant="secondary" className="text-[10px]">
+                {roleNameById.get(rid) ?? rid}
+              </Badge>
+            ))
+          )}
+        </div>
+      ),
+    },
+    {
+      accessorKey: "isActive",
+      header: "Status",
+      cell: ({ row }) => (
+        <Badge variant={row.original.isActive ? "secondary" : "destructive"}>
+          {row.original.isActive ? "Active" : "Disabled"}
+        </Badge>
+      ),
+    },
+    {
+      id: "actions",
+      header: "",
+      enableSorting: false,
+      cell: ({ row }) => {
+        const isSelf = currentUserId === row.original.id;
+        if (!canWrite || isSelf) return null;
+        return (
+          <div className="flex items-center justify-end gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label="Delete user"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(row.original);
+              }}
+            >
+              <AppIcon icon={Trash} size="sm" color="muted" />
+            </Button>
+          </div>
+        );
+      },
+    },
+  ];
+}
+
+function UserAccessSidePanel({
+  editing,
+  isNew,
+  canWrite,
+  isEditingSelf,
+  fields,
+  isSaving,
+  onClose,
+  onSubmit,
+  onRequestDelete,
+}: {
+  editing: UserAccessView | null;
+  isNew: boolean;
+  canWrite: boolean;
+  isEditingSelf: boolean;
+  fields: FormFieldConfig<UserFormValues>[];
+  isSaving: boolean;
+  onClose: () => void;
+  onSubmit: (values: UserFormValues) => Promise<void>;
+  onRequestDelete: (user: UserAccessView) => void;
+}) {
+  return (
+    <DockedSidePanel>
+      <DockedSidePanelHeader onClose={onClose}>
+        <DockedSidePanelTitle>
+          {isNew ? "New User" : editing?.email || "User Access"}
+        </DockedSidePanelTitle>
+        <DockedSidePanelDescription>
+          {isNew
+            ? "Create a new workspace member and assign initial roles"
+            : "Manage account details, status, and role assignments"}
+        </DockedSidePanelDescription>
+      </DockedSidePanelHeader>
+      <DockedSidePanelBody className="p-4">
+        {editing && (
+          <FormEngine<any, UserFormValues>
+            key={isNew ? "new-user" : editing.id}
+            fields={fields}
+            defaultValues={{
+              email: editing.email,
+              password: "",
+              userType: editing.userType || "staff",
+              isSuperAdmin: editing.isSuperAdmin,
+              isActive: editing.isActive,
+              roleIds: editing.roleIds,
+            }}
+            view="plain"
+            orientation="vertical"
+            density="compact"
+            syncWithUrl={false}
+            onSubmit={async ({ data: values }) => onSubmit(values)}
+            footer={({ isSubmitting }) =>
+              canWrite ? (
+                <div className="flex items-center justify-between gap-2 pt-2">
+                  <div>
+                    {!isNew && !isEditingSelf && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="text-destructive hover:text-destructive"
+                        onClick={() => onRequestDelete(editing)}
+                      >
+                        Remove User
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={onClose}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={isSubmitting || isSaving}
+                    >
+                      {isSaving
+                        ? isNew
+                          ? "Creating..."
+                          : "Updating..."
+                        : isNew
+                          ? "Create User"
+                          : "Update"}
+                    </Button>
+                  </div>
+                </div>
+              ) : null
+            }
+          />
+        )}
+      </DockedSidePanelBody>
+    </DockedSidePanel>
+  );
+}
+
+function RemoveUserDialog({
+  deleteTarget,
+  isDeleting,
+  isDisabling,
+  onClose,
+  onDisable,
+  onDelete,
+}: {
+  deleteTarget: UserAccessView | null;
+  isDeleting: boolean;
+  isDisabling: boolean;
+  onClose: () => void;
+  onDisable: (user: UserAccessView) => void;
+  onDelete: (id: string) => void;
+}) {
+  const busy = isDeleting || isDisabling;
+  return (
+    <AlertDialog
+      open={Boolean(deleteTarget)}
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove {deleteTarget?.email}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Choose whether to disable this user account (blocking sign-in while
+            preserving history) or permanently delete it from active workspace
+            access.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          {deleteTarget?.isActive && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onDisable(deleteTarget)}
+            >
+              {isDisabling ? "Disabling..." : "Disable"}
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => {
+              if (deleteTarget) onDelete(deleteTarget.id);
+            }}
+          >
+            {isDeleting ? "Deleting..." : "Delete"}
+          </Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function useUserAccessController() {
   const canWrite = useCan("auth.roles.write");
   const isSuperAdminActor = useCan("*");
   const { user: currentUser } = useAuth();
@@ -223,92 +481,6 @@ export function UserAccessPage() {
     },
   });
 
-  const columns: ColumnDef<UserAccessView>[] = [
-    {
-      accessorKey: "email",
-      header: "User",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <span className="font-medium text-foreground">
-            {row.original.email}
-          </span>
-          {currentUser?.id === row.original.id && (
-            <span className="text-[11px] text-muted-foreground">(you)</span>
-          )}
-          {row.original.isSuperAdmin && (
-            <Badge variant="default" className="text-[10px]">
-              Super Admin
-            </Badge>
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "userType",
-      header: "Type",
-      cell: ({ row }) => (
-        <Badge variant="outline" className="text-[11px]">
-          {row.original.userType}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "roleIds",
-      header: "Assigned Roles",
-      cell: ({ row }) => (
-        <div className="flex flex-wrap gap-1">
-          {row.original.isSuperAdmin ? (
-            <Badge variant="secondary" className="text-[10px]">
-              All Permissions
-            </Badge>
-          ) : row.original.roleIds.length === 0 ? (
-            <span className="text-xs text-muted-foreground">None</span>
-          ) : (
-            row.original.roleIds.map((rid) => (
-              <Badge key={rid} variant="secondary" className="text-[10px]">
-                {roleNameById.get(rid) ?? rid}
-              </Badge>
-            ))
-          )}
-        </div>
-      ),
-    },
-    {
-      accessorKey: "isActive",
-      header: "Status",
-      cell: ({ row }) => (
-        <Badge variant={row.original.isActive ? "secondary" : "destructive"}>
-          {row.original.isActive ? "Active" : "Disabled"}
-        </Badge>
-      ),
-    },
-    {
-      id: "actions",
-      header: "",
-      enableSorting: false,
-      cell: ({ row }) => {
-        const isSelf = currentUser?.id === row.original.id;
-        if (!canWrite || isSelf) return null;
-        return (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label="Delete user"
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeleteTarget(row.original);
-              }}
-            >
-              <AppIcon icon={Trash} size="sm" color="muted" />
-            </Button>
-          </div>
-        );
-      },
-    },
-  ];
-
   const isEditingSelf = Boolean(editing && currentUser?.id === editing.id);
 
   const fields = React.useMemo<FormFieldConfig<UserFormValues>[]>(
@@ -331,7 +503,9 @@ export function UserAccessPage() {
         name: "password",
         label: isNew ? "Password" : "Reset Password (optional)",
         type: "password",
-        placeholder: isNew ? "Minimum 8 characters" : "Leave blank to keep current password",
+        placeholder: isNew
+          ? "Minimum 8 characters"
+          : "Leave blank to keep current password",
         disabled: !canWrite,
         validation: isNew
           ? {
@@ -344,7 +518,9 @@ export function UserAccessPage() {
           : {
               validate: (val: string) => {
                 if (!val || val.trim() === "") return true;
-                return val.length >= 8 || "Password must be at least 8 characters.";
+                return (
+                  val.length >= 8 || "Password must be at least 8 characters."
+                );
               },
             },
       },
@@ -394,27 +570,60 @@ export function UserAccessPage() {
     setIsNew(false);
   };
 
+  return {
+    canWrite,
+    currentUser,
+    editing,
+    setEditing,
+    isNew,
+    setIsNew,
+    deleteTarget,
+    setDeleteTarget,
+    users,
+    isLoading,
+    error,
+    refetch,
+    isFetching,
+    roleNameById,
+    isEditingSelf,
+    fields,
+    closePanel,
+    saveMutation,
+    disableMutation,
+    deleteMutation,
+  };
+}
+
+export function UserAccessPage() {
+  const c = useUserAccessController();
+  const columns = buildUserAccessColumns({
+    currentUserId: c.currentUser?.id,
+    canWrite: c.canWrite,
+    roleNameById: c.roleNameById,
+    onDelete: c.setDeleteTarget,
+  });
+
   return (
     <>
       <SettingsTablePage<UserAccessView>
         title="User Access"
         description="Create workspace users, manage account status, and assign roles"
-        data={users}
+        data={c.users}
         columns={columns}
         filters={USER_FILTERS}
         getRowId={(r) => r.id}
-        isLoading={isLoading}
-        isError={Boolean(error)}
-        errorMessage={error instanceof Error ? error.message : undefined}
-        onRefresh={() => void refetch()}
-        isRefreshing={isFetching}
+        isLoading={c.isLoading}
+        isError={Boolean(c.error)}
+        errorMessage={c.error instanceof Error ? c.error.message : undefined}
+        onRefresh={() => void c.refetch()}
+        isRefreshing={c.isFetching}
         searchPlaceholder="Search users..."
         onRowClick={(row) => {
-          setIsNew(false);
-          setEditing(row);
+          c.setIsNew(false);
+          c.setEditing(row);
         }}
         primaryAction={
-          canWrite
+          c.canWrite
             ? {
                 label: "Add",
                 icon: (
@@ -426,8 +635,8 @@ export function UserAccessPage() {
                   />
                 ),
                 onClick: () => {
-                  setIsNew(true);
-                  setEditing({
+                  c.setIsNew(true);
+                  c.setEditing({
                     id: "",
                     email: "",
                     userType: "staff",
@@ -439,139 +648,33 @@ export function UserAccessPage() {
               }
             : undefined
         }
-        sidePanelOpen={Boolean(editing)}
+        sidePanelOpen={Boolean(c.editing)}
         sidePanel={
-          <DockedSidePanel>
-            <DockedSidePanelHeader onClose={closePanel}>
-              <DockedSidePanelTitle>
-                {isNew ? "New User" : editing?.email || "User Access"}
-              </DockedSidePanelTitle>
-              <DockedSidePanelDescription>
-                {isNew
-                  ? "Create a new workspace member and assign initial roles"
-                  : "Manage account details, status, and role assignments"}
-              </DockedSidePanelDescription>
-            </DockedSidePanelHeader>
-            <DockedSidePanelBody className="p-4">
-              {editing && (
-                <FormEngine<any, UserFormValues>
-                  key={isNew ? "new-user" : editing.id}
-                  fields={fields}
-                  defaultValues={{
-                    email: editing.email,
-                    password: "",
-                    userType: editing.userType || "staff",
-                    isSuperAdmin: editing.isSuperAdmin,
-                    isActive: editing.isActive,
-                    roleIds: editing.roleIds,
-                  }}
-                  view="plain"
-                  orientation="vertical"
-                  density="compact"
-                  syncWithUrl={false}
-                  onSubmit={async ({ data: values }) => {
-                    if (!canWrite) return;
-                    await saveMutation.mutateAsync(values);
-                  }}
-                  footer={({ isSubmitting }) =>
-                    canWrite ? (
-                      <div className="flex items-center justify-between gap-2 pt-2">
-                        <div>
-                          {!isNew && !isEditingSelf && (
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => setDeleteTarget(editing)}
-                            >
-                              Remove User
-                            </Button>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={closePanel}
-                          >
-                            Cancel
-                          </Button>
-                          <Button
-                            type="submit"
-                            size="sm"
-                            disabled={isSubmitting || saveMutation.isPending}
-                          >
-                            {saveMutation.isPending
-                              ? isNew
-                                ? "Creating..."
-                                : "Updating..."
-                              : isNew
-                                ? "Create User"
-                                : "Update"}
-                          </Button>
-                        </div>
-                      </div>
-                    ) : null
-                  }
-                />
-              )}
-            </DockedSidePanelBody>
-          </DockedSidePanel>
+          <UserAccessSidePanel
+            editing={c.editing}
+            isNew={c.isNew}
+            canWrite={c.canWrite}
+            isEditingSelf={c.isEditingSelf}
+            fields={c.fields}
+            isSaving={c.saveMutation.isPending}
+            onClose={c.closePanel}
+            onSubmit={async (values) => {
+              if (!c.canWrite) return;
+              await c.saveMutation.mutateAsync(values);
+            }}
+            onRequestDelete={c.setDeleteTarget}
+          />
         }
       />
 
-      <AlertDialog
-        open={Boolean(deleteTarget)}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending && !disableMutation.isPending) {
-            setDeleteTarget(null);
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              Remove {deleteTarget?.email}?
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              Choose whether to disable this user account (blocking sign-in while
-              preserving history) or permanently delete it from active workspace
-              access.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={deleteMutation.isPending || disableMutation.isPending}
-            >
-              Cancel
-            </AlertDialogCancel>
-            {deleteTarget?.isActive && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={deleteMutation.isPending || disableMutation.isPending}
-                onClick={() => {
-                  if (deleteTarget) disableMutation.mutate(deleteTarget);
-                }}
-              >
-                {disableMutation.isPending ? "Disabling..." : "Disable"}
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={deleteMutation.isPending || disableMutation.isPending}
-              onClick={() => {
-                if (deleteTarget) deleteMutation.mutate(deleteTarget.id);
-              }}
-            >
-              {deleteMutation.isPending ? "Deleting..." : "Delete"}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <RemoveUserDialog
+        deleteTarget={c.deleteTarget}
+        isDeleting={c.deleteMutation.isPending}
+        isDisabling={c.disableMutation.isPending}
+        onClose={() => c.setDeleteTarget(null)}
+        onDisable={(target) => c.disableMutation.mutate(target)}
+        onDelete={(id) => c.deleteMutation.mutate(id)}
+      />
     </>
   );
 }

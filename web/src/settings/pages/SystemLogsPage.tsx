@@ -66,7 +66,151 @@ function levelVariant(
   }
 }
 
-export function SystemLogsPage() {
+const SYSTEM_LOG_COLUMNS: ColumnDef<SystemLogEntry>[] = [
+  {
+    accessorKey: "ts",
+    header: "Timestamp",
+    cell: ({ row }) => (
+      <span className="font-mono text-[11px] text-muted-foreground">
+        {new Date(row.original.ts).toLocaleString()}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "level",
+    header: "Level",
+    size: 72,
+    meta: { className: "w-px" },
+    cell: ({ row }) => (
+      <Badge
+        variant={levelVariant(row.original.level)}
+        className="font-mono text-[10px]"
+      >
+        {row.original.level}
+      </Badge>
+    ),
+  },
+  {
+    accessorKey: "category",
+    header: "Category",
+    cell: ({ row }) => (
+      <Badge variant="outline" className="font-mono text-[11px]">
+        {row.original.category}
+      </Badge>
+    ),
+  },
+  {
+    accessorKey: "service",
+    header: "Service",
+    cell: ({ row }) => (
+      <span className="font-mono text-xs text-foreground">
+        {row.original.service}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "message",
+    header: "Message",
+    cell: ({ row }) => (
+      <span className="text-xs text-foreground">{row.original.message}</span>
+    ),
+  },
+  {
+    accessorKey: "httpStatus",
+    header: "HTTP",
+    cell: ({ row }) =>
+      row.original.httpStatus > 0 ? (
+        <span className="font-mono text-[11px] text-muted-foreground">
+          {row.original.httpStatus} · {row.original.latencyMs.toFixed(1)}ms
+        </span>
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+  },
+];
+
+function LogDetailSidePanel({
+  selectedLog,
+  onClose,
+}: {
+  selectedLog: SystemLogEntry | null;
+  onClose: () => void;
+}) {
+  return (
+    <DockedSidePanel>
+      <DockedSidePanelHeader onClose={onClose}>
+        <DockedSidePanelTitle>
+          {selectedLog
+            ? `${selectedLog.level} · ${selectedLog.category}`
+            : "Log Entry"}
+        </DockedSidePanelTitle>
+        <DockedSidePanelDescription>
+          {selectedLog?.ts}
+        </DockedSidePanelDescription>
+      </DockedSidePanelHeader>
+      <DockedSidePanelBody className="p-4 space-y-3 text-xs">
+        {selectedLog && (
+          <>
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                Message
+              </div>
+              <div className="rounded-md border border-border bg-muted/30 p-2.5 font-mono text-xs text-foreground break-all">
+                {selectedLog.message}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
+              <div>
+                <span className="text-muted-foreground">Service: </span>
+                <span className="text-foreground">
+                  {selectedLog.service} (pid {selectedLog.pid})
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Request ID: </span>
+                <span className="text-foreground">
+                  {selectedLog.requestId || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Trace ID: </span>
+                <span className="text-foreground">
+                  {selectedLog.traceId || "—"}
+                </span>
+              </div>
+              <div>
+                <span className="text-muted-foreground">Client IP: </span>
+                <span className="text-foreground">
+                  {selectedLog.clientIp || "—"}
+                </span>
+              </div>
+            </div>
+            {selectedLog.errorMessage && (
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium text-destructive">
+                  Error
+                </div>
+                <pre className="overflow-x-auto rounded-md border border-destructive/30 bg-muted/30 p-2.5 font-mono text-[11px] text-foreground">
+                  {selectedLog.errorMessage}
+                </pre>
+              </div>
+            )}
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium text-muted-foreground">
+                Attributes
+              </div>
+              <pre className="overflow-x-auto rounded-md border border-border bg-muted/30 p-2.5 font-mono text-[11px] text-foreground">
+                {selectedLog.attrsJson || "{}"}
+              </pre>
+            </div>
+          </>
+        )}
+      </DockedSidePanelBody>
+    </DockedSidePanel>
+  );
+}
+
+function useSystemLogsController() {
   const [liveTail, setLiveTail] = React.useState(false);
   const [tailEntries, setTailEntries] = React.useState<SystemLogEntry[]>([]);
   const [selectedLog, setSelectedLog] = React.useState<SystemLogEntry | null>(
@@ -249,185 +393,76 @@ export function SystemLogsPage() {
     return baseTotal + newTailCount;
   }, [baseTotal, baseLogs, filteredTail]);
 
-  const columns: ColumnDef<SystemLogEntry>[] = [
-    {
-      accessorKey: "ts",
-      header: "Timestamp",
-      cell: ({ row }) => (
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {new Date(row.original.ts).toLocaleString()}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "level",
-      header: "Level",
-      size: 72,
-      meta: { className: "w-px" },
-      cell: ({ row }) => (
-        <Badge
-          variant={levelVariant(row.original.level)}
-          className="font-mono text-[10px]"
-        >
-          {row.original.level}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "category",
-      header: "Category",
-      cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono text-[11px]">
-          {row.original.category}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "service",
-      header: "Service",
-      cell: ({ row }) => (
-        <span className="font-mono text-xs text-foreground">
-          {row.original.service}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "message",
-      header: "Message",
-      cell: ({ row }) => (
-        <span className="text-xs text-foreground">{row.original.message}</span>
-      ),
-    },
-    {
-      accessorKey: "httpStatus",
-      header: "HTTP",
-      cell: ({ row }) =>
-        row.original.httpStatus > 0 ? (
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {row.original.httpStatus} · {row.original.latencyMs.toFixed(1)}ms
-          </span>
-        ) : (
-          <span className="text-muted-foreground">—</span>
-        ),
-    },
-  ];
+  return {
+    liveTail,
+    setLiveTail,
+    selectedLog,
+    setSelectedLog,
+    searchValue,
+    setSearchValue,
+    filterValues,
+    setFilterValues,
+    logsQuery,
+    displayedLogs,
+    totalCount,
+  };
+}
+
+export function SystemLogsPage() {
+  const c = useSystemLogsController();
+  const isError = Boolean(c.logsQuery.error);
+  const errorMessage =
+    c.logsQuery.error instanceof Error ? c.logsQuery.error.message : undefined;
+  const isRefreshing = c.logsQuery.isFetching && !c.logsQuery.isFetchingNextPage;
 
   return (
     <SettingsTablePage<SystemLogEntry>
       title="Live & DB Logs"
       description="Structured platform, HTTP, GraphQL, security, and module logs"
-      data={displayedLogs}
-      columns={columns}
+      data={c.displayedLogs}
+      columns={SYSTEM_LOG_COLUMNS}
       filters={LOG_FILTERS}
       getRowId={(r) => r.id}
-      isLoading={logsQuery.isLoading}
-      isError={Boolean(logsQuery.error)}
-      errorMessage={
-        logsQuery.error instanceof Error ? logsQuery.error.message : undefined
-      }
-      onRefresh={() => void logsQuery.refetch()}
-      isRefreshing={logsQuery.isFetching && !logsQuery.isFetchingNextPage}
+      isLoading={c.logsQuery.isLoading}
+      isError={isError}
+      errorMessage={errorMessage}
+      onRefresh={() => void c.logsQuery.refetch()}
+      isRefreshing={isRefreshing}
       searchPlaceholder="Search message, path, or error..."
       mode="infinite"
-      totalCount={totalCount}
-      hasMore={Boolean(logsQuery.hasNextPage)}
-      isLoadingMore={logsQuery.isFetchingNextPage}
+      totalCount={c.totalCount}
+      hasMore={Boolean(c.logsQuery.hasNextPage)}
+      isLoadingMore={c.logsQuery.isFetchingNextPage}
       onLoadMore={() => {
-        if (logsQuery.hasNextPage && !logsQuery.isFetchingNextPage) {
-          void logsQuery.fetchNextPage();
+        if (c.logsQuery.hasNextPage && !c.logsQuery.isFetchingNextPage) {
+          void c.logsQuery.fetchNextPage();
         }
       }}
       serverFiltered
-      searchValue={searchValue}
-      onSearchChange={setSearchValue}
-      filterValues={filterValues}
-      onFilterApply={setFilterValues}
-      onFilterReset={() => setFilterValues({})}
-      onRowClick={(row) => setSelectedLog(row)}
+      searchValue={c.searchValue}
+      onSearchChange={c.setSearchValue}
+      filterValues={c.filterValues}
+      onFilterApply={c.setFilterValues}
+      onFilterReset={() => c.setFilterValues({})}
+      onRowClick={(row) => c.setSelectedLog(row)}
       extraActions={
         <Button
           type="button"
           size="sm"
-          variant={liveTail ? "default" : "outline"}
-          onClick={() => setLiveTail((v) => !v)}
+          variant={c.liveTail ? "default" : "outline"}
+          onClick={() => c.setLiveTail((v) => !v)}
           className="h-7 gap-1.5 text-xs cursor-pointer"
         >
           <Pulse className="size-3.5" />
-          <span>{liveTail ? "Live Tail On" : "Live Tail"}</span>
+          <span>{c.liveTail ? "Live Tail On" : "Live Tail"}</span>
         </Button>
       }
-      sidePanelOpen={Boolean(selectedLog)}
+      sidePanelOpen={Boolean(c.selectedLog)}
       sidePanel={
-        <DockedSidePanel>
-          <DockedSidePanelHeader onClose={() => setSelectedLog(null)}>
-            <DockedSidePanelTitle>
-              {selectedLog
-                ? `${selectedLog.level} · ${selectedLog.category}`
-                : "Log Entry"}
-            </DockedSidePanelTitle>
-            <DockedSidePanelDescription>
-              {selectedLog?.ts}
-            </DockedSidePanelDescription>
-          </DockedSidePanelHeader>
-          <DockedSidePanelBody className="p-4 space-y-3 text-xs">
-            {selectedLog && (
-              <>
-                <div className="space-y-1">
-                  <div className="text-[11px] font-medium text-muted-foreground">
-                    Message
-                  </div>
-                  <div className="rounded-md border border-border bg-muted/30 p-2.5 font-mono text-xs text-foreground break-all">
-                    {selectedLog.message}
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-2 font-mono text-[11px]">
-                  <div>
-                    <span className="text-muted-foreground">Service: </span>
-                    <span className="text-foreground">
-                      {selectedLog.service} (pid {selectedLog.pid})
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Request ID: </span>
-                    <span className="text-foreground">
-                      {selectedLog.requestId || "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Trace ID: </span>
-                    <span className="text-foreground">
-                      {selectedLog.traceId || "—"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-muted-foreground">Client IP: </span>
-                    <span className="text-foreground">
-                      {selectedLog.clientIp || "—"}
-                    </span>
-                  </div>
-                </div>
-                {selectedLog.errorMessage && (
-                  <div className="space-y-1">
-                    <div className="text-[11px] font-medium text-destructive">
-                      Error
-                    </div>
-                    <pre className="overflow-x-auto rounded-md border border-destructive/30 bg-muted/30 p-2.5 font-mono text-[11px] text-foreground">
-                      {selectedLog.errorMessage}
-                    </pre>
-                  </div>
-                )}
-                <div className="space-y-1">
-                  <div className="text-[11px] font-medium text-muted-foreground">
-                    Attributes
-                  </div>
-                  <pre className="overflow-x-auto rounded-md border border-border bg-muted/30 p-2.5 font-mono text-[11px] text-foreground">
-                    {selectedLog.attrsJson || "{}"}
-                  </pre>
-                </div>
-              </>
-            )}
-          </DockedSidePanelBody>
-        </DockedSidePanel>
+        <LogDetailSidePanel
+          selectedLog={c.selectedLog}
+          onClose={() => c.setSelectedLog(null)}
+        />
       }
     />
   );

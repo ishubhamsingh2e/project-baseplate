@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import {
   Funnel as Filter,
   MagnifyingGlass as Search,
@@ -672,6 +672,53 @@ function FilterFieldRow({
   );
 }
 
+function TypedSearchFilterField({
+  searchPlaceholder,
+  searchValue,
+  onSearchChange,
+}: {
+  searchPlaceholder: string;
+  searchValue?: string;
+  onSearchChange: (val: string) => void;
+}) {
+  const inputId = useId();
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label
+        htmlFor={inputId}
+        className="text-[11px] font-medium text-muted-foreground"
+      >
+        Search
+      </label>
+      <InputGroup className="h-8 bg-background">
+        <InputGroupAddon align="inline-start">
+          <Search className="size-3.5 text-muted-foreground pointer-events-none" />
+        </InputGroupAddon>
+        <InputGroupInput
+          id={inputId}
+          placeholder={searchPlaceholder}
+          value={searchValue ?? ""}
+          onChange={(e) => onSearchChange(e.target.value)}
+          className="font-mono text-xs text-foreground placeholder:text-muted-foreground"
+        />
+        {searchValue ? (
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              onClick={() => onSearchChange("")}
+              className="cursor-pointer"
+              title="Clear search"
+              aria-label="Clear search"
+            >
+              <X className="size-3 text-muted-foreground hover:text-foreground" />
+            </InputGroupButton>
+          </InputGroupAddon>
+        ) : null}
+      </InputGroup>
+    </div>
+  );
+}
+
 export function TypedFilterPanel({
   filters,
   values,
@@ -768,35 +815,11 @@ export function TypedFilterPanel({
 
       <div className="flex flex-col gap-4 py-3 px-1.5 -mx-1.5 flex-1 overflow-y-auto">
         {onSearchChange && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-medium text-muted-foreground">
-              Search
-            </label>
-            <InputGroup className="h-8 bg-background">
-              <InputGroupAddon align="inline-start">
-                <Search className="size-3.5 text-muted-foreground pointer-events-none" />
-              </InputGroupAddon>
-              <InputGroupInput
-                placeholder={searchPlaceholder}
-                value={searchValue ?? ""}
-                onChange={(e) => onSearchChange(e.target.value)}
-                className="font-mono text-xs text-foreground placeholder:text-muted-foreground"
-              />
-              {searchValue ? (
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton
-                    size="icon-xs"
-                    onClick={() => onSearchChange("")}
-                    className="cursor-pointer"
-                    title="Clear search"
-                    aria-label="Clear search"
-                  >
-                    <X className="size-3 text-muted-foreground hover:text-foreground" />
-                  </InputGroupButton>
-                </InputGroupAddon>
-              ) : null}
-            </InputGroup>
-          </div>
+          <TypedSearchFilterField
+            searchPlaceholder={searchPlaceholder}
+            searchValue={searchValue}
+            onSearchChange={onSearchChange}
+          />
         )}
         {filters.map((filter, idx) => (
           <FilterFieldRow

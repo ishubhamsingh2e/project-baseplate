@@ -30,20 +30,16 @@ interface ReportParamInputProps {
 
 const EMPTY_SELECT_SENTINEL = "__empty__";
 
-export function ReportParamInput({
+function SqlSelectParamControl({
   param,
   value,
   onChange,
   reportId,
   disabled,
 }: ReportParamInputProps) {
-  const [userOptions, setUserOptions] = React.useState<
-    { value: string; label: string }[]
-  >([]);
   const [lookupOptions, setLookupOptions] = React.useState<LookupOption[]>([]);
 
   React.useEffect(() => {
-    if (param.type !== "sql_select") return;
     if (!reportId && !param.lookupSql?.trim()) return;
     let cancelled = false;
     previewParamLookup({
@@ -61,10 +57,40 @@ export function ReportParamInput({
     return () => {
       cancelled = true;
     };
-  }, [param.key, param.lookupSql, param.type, reportId]);
+  }, [param.key, param.lookupSql, reportId]);
+
+  return (
+    <ComboboxAsync
+      value={value || undefined}
+      options={lookupOptions}
+      disabled={disabled}
+      placeholder={`Select ${param.label || param.key}...`}
+      searchPlaceholder="Type to filter..."
+      emptyText="No matching options."
+      onSearch={async (q) =>
+        previewParamLookup({
+          reportId,
+          paramKey: param.key,
+          sqlText: reportId ? undefined : param.lookupSql,
+          search: q,
+        })
+      }
+      onChange={onChange}
+    />
+  );
+}
+
+function UserParamControl({
+  param,
+  value,
+  onChange,
+  disabled,
+}: Omit<ReportParamInputProps, "reportId">) {
+  const [userOptions, setUserOptions] = React.useState<
+    { value: string; label: string }[]
+  >([]);
 
   React.useEffect(() => {
-    if (param.type !== "user") return;
     let cancelled = false;
     fetchDirectoryUsers("")
       .then((users) => {
@@ -82,25 +108,35 @@ export function ReportParamInput({
     return () => {
       cancelled = true;
     };
-  }, [param.type, param.userValueField]);
+  }, [param.userValueField]);
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <Label className="text-xs font-medium">
-          {param.label || param.key}
-          {param.required && <span className="ml-0.5 text-destructive">*</span>}
-        </Label>
-        {param.type === "boolean" && (
-          <Switch
-            checked={value === "true"}
-            disabled={disabled}
-            onCheckedChange={(checked) => onChange(checked ? "true" : "false")}
-          />
-        )}
-      </div>
+    <ComboboxAsync
+      value={value || undefined}
+      options={userOptions}
+      disabled={disabled}
+      placeholder="Select user..."
+      searchPlaceholder="Search user email..."
+      emptyText="No active users found."
+      onSearch={async (q) => {
+        const users = await fetchDirectoryUsers(q);
+        return users.map((u) => ({
+          value: param.userValueField === "email" ? u.email : u.id,
+          label: u.email,
+        }));
+      }}
+      onChange={onChange}
+    />
+  );
+}
 
-      {param.type === "boolean" ? null : param.type === "number" ? (
+function ReportParamControl(props: ReportParamInputProps) {
+  const { param, value, onChange, reportId, disabled } = props;
+  switch (param.type) {
+    case "boolean":
+      return null;
+    case "number":
+      return (
         <Input
           type="number"
           value={value}
@@ -109,29 +145,35 @@ export function ReportParamInput({
           placeholder="0"
           className="h-8 text-xs font-mono"
         />
-      ) : param.type === "date" ? (
+      );
+    case "date":
+      return (
         <DateTimePickerField
           value={value || undefined}
-          onChange={(v) => onChange(v)}
+          onChange={onChange}
           enableTime={false}
           disabled={disabled}
           placeholder="Select date..."
         />
-      ) : param.type === "date_range" ? (
+      );
+    case "date_range":
+      return (
         <DateRangePickerField
           value={parseDateRangeValue(value)}
           onChange={(next) => {
-            if (typeof next === "string") {
-              onChange(next);
-            } else {
-              onChange(JSON.stringify({ from: next.from, to: next.to ?? "" }));
-            }
+            onChange(
+              typeof next === "string"
+                ? next
+                : JSON.stringify({ from: next.from, to: next.to ?? "" }),
+            );
           }}
           enableTime={false}
           disabled={disabled}
           placeholder="Select date range..."
         />
-      ) : param.type === "select" ? (
+      );
+    case "select":
+      return (
         <Select
           value={value || EMPTY_SELECT_SENTINEL}
           disabled={disabled}
@@ -151,42 +193,28 @@ export function ReportParamInput({
             ))}
           </SelectContent>
         </Select>
-      ) : param.type === "sql_select" ? (
-        <ComboboxAsync
-          value={value || undefined}
-          options={lookupOptions}
+      );
+    case "sql_select":
+      return (
+        <SqlSelectParamControl
+          param={param}
+          value={value}
+          onChange={onChange}
+          reportId={reportId}
           disabled={disabled}
-          placeholder={`Select ${param.label || param.key}...`}
-          searchPlaceholder="Type to filter..."
-          emptyText="No matching options."
-          onSearch={async (q) =>
-            previewParamLookup({
-              reportId,
-              paramKey: param.key,
-              sqlText: reportId ? undefined : param.lookupSql,
-              search: q,
-            })
-          }
-          onChange={(val) => onChange(val)}
         />
-      ) : param.type === "user" ? (
-        <ComboboxAsync
-          value={value || undefined}
-          options={userOptions}
+      );
+    case "user":
+      return (
+        <UserParamControl
+          param={param}
+          value={value}
+          onChange={onChange}
           disabled={disabled}
-          placeholder="Select user..."
-          searchPlaceholder="Search user email..."
-          emptyText="No active users found."
-          onSearch={async (q) => {
-            const users = await fetchDirectoryUsers(q);
-            return users.map((u) => ({
-              value: param.userValueField === "email" ? u.email : u.id,
-              label: u.email,
-            }));
-          }}
-          onChange={(val) => onChange(val)}
         />
-      ) : (
+      );
+    default:
+      return (
         <Input
           value={value}
           disabled={disabled}
@@ -194,7 +222,40 @@ export function ReportParamInput({
           placeholder={`Enter ${param.label || param.key}...`}
           className="h-8 text-xs"
         />
-      )}
+      );
+  }
+}
+
+export function ReportParamInput({
+  param,
+  value,
+  onChange,
+  reportId,
+  disabled,
+}: ReportParamInputProps) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <Label className="text-xs font-medium">
+          {param.label || param.key}
+          {param.required && <span className="ml-0.5 text-destructive">*</span>}
+        </Label>
+        {param.type === "boolean" && (
+          <Switch
+            checked={value === "true"}
+            disabled={disabled}
+            onCheckedChange={(checked) => onChange(checked ? "true" : "false")}
+          />
+        )}
+      </div>
+
+      <ReportParamControl
+        param={param}
+        value={value}
+        onChange={onChange}
+        reportId={reportId}
+        disabled={disabled}
+      />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   type ModuleNavChildItem,
   type ModuleNavItem,
 } from "@platform/web-sdk";
+import { keyNavEntries } from "./nav-keys";
 import {
   AppIcon,
   Collapsible,
@@ -209,15 +210,23 @@ function CollapsibleNavRow({
   const hasActiveChild = children.some(
     (c) => location.pathname === resolveTarget(moduleId, c.to),
   );
-  const [open, setOpen] = React.useState(
-    () => Boolean(item.defaultOpen ?? hasActiveChild),
+  const [openState, setOpenState] = React.useState<{
+    path: string;
+    open: boolean;
+  }>(() => ({
+    path: location.pathname,
+    open: Boolean(item.defaultOpen ?? hasActiveChild),
+  }));
+  const open =
+    openState.path === location.pathname
+      ? openState.open
+      : Boolean(item.defaultOpen ?? hasActiveChild);
+  const setOpen = React.useCallback(
+    (next: boolean) => {
+      setOpenState({ path: location.pathname, open: next });
+    },
+    [location.pathname],
   );
-
-  React.useEffect(() => {
-    if (hasActiveChild) {
-      setOpen(true);
-    }
-  }, [hasActiveChild]);
 
   if (!allowed) return null;
 
@@ -322,6 +331,7 @@ export function ModuleSidebar({
   isCollapsed: boolean;
 }) {
   const headerActions = module.headerActions ?? [];
+  const keyedNav = React.useMemo(() => keyNavEntries(module.nav), [module.nav]);
 
   return (
     <div
@@ -351,14 +361,10 @@ export function ModuleSidebar({
           </div>
 
           <nav className="flex-1 overflow-y-auto px-2 py-2 flex flex-col gap-0.5">
-            {module.nav.map((entry, idx) => {
+            {keyedNav.map(({ entry, key, hasPrevious }) => {
               if (entry.type === "separator") {
                 return (
-                  <div
-                    key={`sep-${idx}`}
-                    role="separator"
-                    className="my-1.5 h-px bg-border/60"
-                  />
+                  <hr key={key} className="my-1.5 border-0 h-px bg-border/60" />
                 );
               }
 
@@ -366,12 +372,9 @@ export function ModuleSidebar({
                 entry.children && entry.children.length > 0,
               );
               return (
-                <React.Fragment key={entry.to ?? `${entry.label}-${idx}`}>
-                  {entry.separatorBefore && idx > 0 && (
-                    <div
-                      role="separator"
-                      className="my-1.5 h-px bg-border/60"
-                    />
+                <React.Fragment key={key}>
+                  {entry.separatorBefore && hasPrevious && (
+                    <hr className="my-1.5 border-0 h-px bg-border/60" />
                   )}
                   {hasChildren ? (
                     <CollapsibleNavRow moduleId={module.id} item={entry} />

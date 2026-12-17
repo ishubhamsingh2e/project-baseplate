@@ -42,7 +42,7 @@ import { WizardView } from "./views/wizard-view";
 import { TabsView } from "./views/tabs-view";
 import { DrawerView } from "./views/drawer-view";
 import { FormToolbarControls } from "./views/view-switcher";
-import { toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast-api";
 import { cn } from "@/lib/utils";
 
 function FormViewBody({
@@ -319,51 +319,25 @@ function useFormEngineHandle<TValues extends FieldValues>(
   );
 }
 
-export function FormEngine<
-  T extends z.ZodTypeAny = z.ZodTypeAny,
-  TValues extends FieldValues = z.infer<T> & FieldValues,
->({
-  schema: propSchema,
-  definition,
-  fieldsets: propFieldsets,
-  sidebarFieldsets: propSidebarFieldsets,
-  inlines: propInlines,
-  sections: propSections,
-  fields: propFields,
-  steps: propSteps,
-  defaultValues: propDefaultValues,
-  columns: propColumns,
-  view: propView,
-  showViewSwitcher = false,
+function useFormModeState({
+  propView,
   onViewChange,
-  orientation: propOrientation,
-  showOrientationSwitcher = false,
+  propOrientation,
   onOrientationChange,
-  layout: propLayout,
-  density: propDensity,
-  showDensitySwitcher = false,
+  propLayout,
+  propDensity,
+  definitionLayout,
   onDensityChange,
-  syncWithUrl: propSyncWithUrl,
-  urlSyncDebounceMs = 250,
-  urlPrefix = "f_",
-  encryptionProvider = defaultEncryptionProvider,
-  encryptOnSubmit = true,
-  onSubmit,
-  onDirtyChange,
-  onStepChange,
-  id,
-  formRef,
-  className,
-  sidebar,
-  header,
-  footer,
-  showRequiredIndicator = true,
-}: FormEngineProps<T, TValues>) {
-  const compiled = useMemo(
-    () => (definition ? compileFormDefinition(definition, propSchema) : null),
-    [definition, propSchema],
-  );
-
+}: {
+  propView?: FormViewMode;
+  onViewChange?: (view: FormViewMode) => void;
+  propOrientation?: FormOrientation;
+  onOrientationChange?: (orientation: FormOrientation) => void;
+  propLayout?: FormDensity;
+  propDensity?: FormDensity;
+  definitionLayout?: FormDensity;
+  onDensityChange?: (density: FormDensity) => void;
+}) {
   const [uncontrolledView, setUncontrolledView] = useState<FormViewMode>(
     propView || "master",
   );
@@ -371,19 +345,15 @@ export function FormEngine<
     FormOrientation | undefined
   >(propOrientation);
   const [uncontrolledDensity, setUncontrolledDensity] = useState<FormDensity>(
-    propLayout ?? propDensity ?? definition?.layout ?? "relaxed",
+    propLayout ?? propDensity ?? definitionLayout ?? "relaxed",
   );
 
-  const currentView = propView !== undefined ? propView : uncontrolledView;
-  const syncWithUrl = propSyncWithUrl ?? currentView !== "plain";
-  const resolvedLayout = propLayout ?? propDensity;
-  const currentDensity =
-    resolvedLayout !== undefined ? resolvedLayout : uncontrolledDensity;
+  const currentView = propView ?? uncontrolledView;
+  const currentDensity = propLayout ?? propDensity ?? uncontrolledDensity;
   const currentOrientation =
     propOrientation ??
     uncontrolledOrientation ??
     (currentDensity === "compact" ? "vertical" : "horizontal");
-  const effectiveColumns: 1 | 2 = propColumns ?? definition?.columns ?? 1;
 
   const handleViewChange = useCallback(
     (v: FormViewMode) => {
@@ -409,6 +379,185 @@ export function FormEngine<
     },
     [onDensityChange],
   );
+
+  return {
+    currentView,
+    currentOrientation,
+    currentDensity,
+    handleViewChange,
+    handleOrientationChange,
+    handleDensityChange,
+  };
+}
+
+async function submitFormValues<TValues extends FieldValues>({
+  values,
+  form,
+  normalizedFieldsets,
+  normalizedSidebarFieldsets,
+  normalizedSteps,
+  allFields,
+  encryptOnSubmit,
+  encryptionProvider,
+  onSubmit,
+  onDirtyChange,
+}: {
+  values: TValues;
+  form: any;
+  normalizedFieldsets: FormFieldset<TValues>[];
+  normalizedSidebarFieldsets: FormFieldset<TValues>[];
+  normalizedSteps: FormStepConfig<TValues>[];
+  allFields: any[];
+  encryptOnSubmit: boolean;
+  encryptionProvider: FormEngineProps<any, TValues>["encryptionProvider"];
+  onSubmit: FormEngineProps<any, TValues>["onSubmit"];
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
+  form.clearErrors("root");
+  const visibleSubmittable = getVisibleSubmittableFields(
+    normalizedFieldsets,
+    normalizedSidebarFieldsets,
+    normalizedSteps,
+    values,
+  );
+  const cleanValues = stripHiddenAndComputedValues(
+    values,
+    allFields,
+    visibleSubmittable,
+  );
+
+  let encryptedPayload: string | undefined;
+  if (encryptOnSubmit && encryptionProvider) {
+    try {
+      encryptedPayload = await encryptionProvider.encrypt(cleanValues);
+    } catch (err) {
+      console.error("Form encryption error:", err);
+    }
+  }
+
+  const formData = toMultipartFormData(cleanValues, encryptedPayload);
+  const result: FormSubmitResult<TValues> = {
+    data: cleanValues,
+    encryptedPayload,
+    formData,
+    encryptionProvider: encryptionProvider?.name,
+  };
+
+  try {
+    await onSubmit(result);
+    onDirtyChange?.(false);
+  } catch (err) {
+    applyServerFormErrors(err, form);
+  }
+}
+
+function buildRenderedFormHeader({
+  resolvedHeader,
+  showViewSwitcher,
+  showOrientationSwitcher,
+  showDensitySwitcher,
+  currentView,
+  currentOrientation,
+  currentDensity,
+  onViewChange,
+  onOrientationChange,
+  onDensityChange,
+}: {
+  resolvedHeader: React.ReactNode;
+  showViewSwitcher: boolean;
+  showOrientationSwitcher: boolean;
+  showDensitySwitcher: boolean;
+  currentView: FormViewMode;
+  currentOrientation: FormOrientation;
+  currentDensity: FormDensity;
+  onViewChange: (view: FormViewMode) => void;
+  onOrientationChange: (orientation: FormOrientation) => void;
+  onDensityChange: (density: FormDensity) => void;
+}) {
+  const hasControls =
+    showViewSwitcher || showOrientationSwitcher || showDensitySwitcher;
+  if (!hasControls) {
+    return resolvedHeader ?? null;
+  }
+
+  return (
+    <div className="shrink-0 flex flex-wrap items-center justify-between border-b border-border bg-card px-3 py-1.5 gap-2 font-sans">
+      <div className="flex-1 min-w-0">{resolvedHeader}</div>
+      <FormToolbarControls
+        currentView={currentView}
+        onViewChange={onViewChange}
+        showViewSwitcher={showViewSwitcher}
+        currentOrientation={currentOrientation}
+        onOrientationChange={onOrientationChange}
+        showOrientationSwitcher={showOrientationSwitcher}
+        currentDensity={currentDensity}
+        onDensityChange={onDensityChange}
+        showDensitySwitcher={showDensitySwitcher}
+      />
+    </div>
+  );
+}
+
+function useFormEngineController<
+  T extends z.ZodTypeAny = z.ZodTypeAny,
+  TValues extends FieldValues = z.infer<T> & FieldValues,
+>({
+  schema: propSchema,
+  definition,
+  fieldsets: propFieldsets,
+  sidebarFieldsets: propSidebarFieldsets,
+  inlines: propInlines,
+  sections: propSections,
+  fields: propFields,
+  steps: propSteps,
+  defaultValues: propDefaultValues,
+  columns: propColumns,
+  view: propView,
+  onViewChange,
+  orientation: propOrientation,
+  onOrientationChange,
+  layout: propLayout,
+  density: propDensity,
+  onDensityChange,
+  syncWithUrl: propSyncWithUrl,
+  urlSyncDebounceMs = 250,
+  urlPrefix = "f_",
+  encryptionProvider = defaultEncryptionProvider,
+  encryptOnSubmit = true,
+  onSubmit,
+  onDirtyChange,
+  formRef,
+  header,
+  footer,
+  showViewSwitcher = false,
+  showOrientationSwitcher = false,
+  showDensitySwitcher = false,
+}: FormEngineProps<T, TValues>) {
+  const compiled = useMemo(
+    () => (definition ? compileFormDefinition(definition, propSchema) : null),
+    [definition, propSchema],
+  );
+
+  const {
+    currentView,
+    currentOrientation,
+    currentDensity,
+    handleViewChange,
+    handleOrientationChange,
+    handleDensityChange,
+  } = useFormModeState({
+    propView,
+    onViewChange,
+    propOrientation,
+    onOrientationChange,
+    propLayout,
+    propDensity,
+    definitionLayout: definition?.layout,
+    onDensityChange,
+  });
+
+  const syncWithUrl = propSyncWithUrl ?? currentView !== "plain";
+  const effectiveColumns: 1 | 2 = propColumns ?? definition?.columns ?? 1;
 
   const {
     normalizedFieldsets,
@@ -475,16 +624,14 @@ export function FormEngine<
     ],
   );
 
-  // 4. Initialize React Hook Form
   const form = useForm<TValues>({
     resolver: dynamicResolver,
-    defaultValues: initialValues as any,
+    defaultValues: initialValues as DefaultValues<TValues>,
     mode: "onBlur",
   });
 
   const { handleSubmit } = form;
 
-  // 5. Notify parent of dirty state changes
   useEffect(() => {
     if (!onDirtyChange) return;
     const subscription = form.watch((_values, { type }) => {
@@ -495,50 +642,21 @@ export function FormEngine<
     return () => subscription.unsubscribe();
   }, [form, onDirtyChange]);
 
-  // 6. Synchronize non-sensitive, non-computed values into URL parameters
   useFormUrlSync(form, allFields, syncWithUrl, urlSyncDebounceMs, urlPrefix);
 
-  // 7. Submission Pipeline (Filter hidden/computed -> Encryption -> Multipart -> Submit)
-  const handleFormSubmit = async (values: TValues) => {
-    form.clearErrors("root");
-    const visibleSubmittable = getVisibleSubmittableFields(
+  const handleFormSubmit = (values: TValues) =>
+    submitFormValues({
+      values,
+      form,
       normalizedFieldsets,
       normalizedSidebarFieldsets,
       normalizedSteps,
-      values,
-    );
-    const cleanValues = stripHiddenAndComputedValues(
-      values,
       allFields,
-      visibleSubmittable,
-    );
-
-    let encryptedPayload: string | undefined;
-
-    if (encryptOnSubmit && encryptionProvider) {
-      try {
-        encryptedPayload = await encryptionProvider.encrypt(cleanValues);
-      } catch (err) {
-        console.error("Form encryption error:", err);
-      }
-    }
-
-    const formData = toMultipartFormData(cleanValues, encryptedPayload);
-
-    const result: FormSubmitResult<TValues> = {
-      data: cleanValues,
-      encryptedPayload,
-      formData,
-      encryptionProvider: encryptionProvider?.name,
-    };
-
-    try {
-      await onSubmit(result);
-      onDirtyChange?.(false);
-    } catch (err) {
-      applyServerFormErrors(err, form);
-    }
-  };
+      encryptOnSubmit,
+      encryptionProvider,
+      onSubmit,
+      onDirtyChange,
+    });
 
   useFormEngineHandle(formRef, form, handleSubmit, handleFormSubmit);
 
@@ -552,47 +670,62 @@ export function FormEngine<
       ? footer({ form, isSubmitting: form.formState.isSubmitting })
       : footer;
 
-  // 8. Toolbar Controls Header
-  const renderedHeader = useMemo(() => {
-    const hasControls =
-      showViewSwitcher || showOrientationSwitcher || showDensitySwitcher;
-
-    if (!hasControls && !resolvedHeader) return null;
-
-    if (resolvedHeader && !hasControls) {
-      return resolvedHeader;
-    }
-
-    return (
-      <div className="shrink-0 flex flex-wrap items-center justify-between border-b border-border bg-card px-3 py-1.5 gap-2 font-sans">
-        <div className="flex-1 min-w-0">{resolvedHeader}</div>
-        {hasControls && (
-          <FormToolbarControls
-            currentView={currentView}
-            onViewChange={handleViewChange}
-            showViewSwitcher={showViewSwitcher}
-            currentOrientation={currentOrientation}
-            onOrientationChange={handleOrientationChange}
-            showOrientationSwitcher={showOrientationSwitcher}
-            currentDensity={currentDensity}
-            onDensityChange={handleDensityChange}
-            showDensitySwitcher={showDensitySwitcher}
-          />
-        )}
-      </div>
-    );
-  }, [
+  const renderedHeader = buildRenderedFormHeader({
+    resolvedHeader,
     showViewSwitcher,
     showOrientationSwitcher,
     showDensitySwitcher,
     currentView,
     currentOrientation,
     currentDensity,
-    handleViewChange,
-    handleOrientationChange,
-    handleDensityChange,
-    resolvedHeader,
-  ]);
+    onViewChange: handleViewChange,
+    onOrientationChange: handleOrientationChange,
+    onDensityChange: handleDensityChange,
+  });
+
+  return {
+    form,
+    handleSubmit,
+    handleFormSubmit,
+    currentView,
+    currentOrientation,
+    currentDensity,
+    effectiveColumns,
+    normalizedSteps,
+    normalizedFieldsets,
+    normalizedSidebarFieldsets,
+    normalizedInlines,
+    renderedHeader,
+    resolvedFooter,
+  };
+}
+
+export function FormEngine<
+  T extends z.ZodTypeAny = z.ZodTypeAny,
+  TValues extends FieldValues = z.infer<T> & FieldValues,
+>(props: FormEngineProps<T, TValues>) {
+  const {
+    id,
+    className,
+    sidebar,
+    onStepChange,
+    showRequiredIndicator = true,
+  } = props;
+  const {
+    form,
+    handleSubmit,
+    handleFormSubmit,
+    currentView,
+    currentOrientation,
+    currentDensity,
+    effectiveColumns,
+    normalizedSteps,
+    normalizedFieldsets,
+    normalizedSidebarFieldsets,
+    normalizedInlines,
+    renderedHeader,
+    resolvedFooter,
+  } = useFormEngineController(props);
 
   const isPlain = currentView === "plain";
 

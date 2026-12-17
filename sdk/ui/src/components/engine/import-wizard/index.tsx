@@ -277,15 +277,26 @@ export function ImportWizard({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mappedRecords.slice(0, maxPreviewRows).map((row, idx) => (
-                  <TableRow key={idx}>
-                    {targetFields.map((tf) => (
-                      <TableCell key={tf.key} className="text-xs">
-                        {row[tf.key] || "—"}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
+                {(() => {
+                  const counts = new Map<string, number>();
+                  return mappedRecords.slice(0, maxPreviewRows).map((row) => {
+                    const sig = targetFields
+                      .map((tf) => row[tf.key] ?? "")
+                      .join("\u0000");
+                    const n = (counts.get(sig) ?? 0) + 1;
+                    counts.set(sig, n);
+                    const rowKey = `${sig}#${n}`;
+                    return (
+                      <TableRow key={rowKey}>
+                        {targetFields.map((tf) => (
+                          <TableCell key={tf.key} className="text-xs">
+                            {row[tf.key] || "—"}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    );
+                  });
+                })()}
               </TableBody>
             </Table>
           </div>

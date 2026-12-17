@@ -85,7 +85,433 @@ function useIsLargeScreen(): boolean {
   return isLg;
 }
 
-export function Layout({ modules }: { modules: ModuleDef[] }) {
+function getModuleRailIcon(moduleId: string) {
+  if (moduleId === "docs") return BookBookmark;
+  if (moduleId === "reporting") return ChartBar;
+  if (moduleId === "system") return Gear;
+  return Cube;
+}
+
+function showNotificationToast(
+  entry: NotificationEntry,
+  navigate: (to: string) => void,
+) {
+  const actionUrl = entry.actionUrl?.trim();
+  const isDownload =
+    Boolean(actionUrl) &&
+    (actionUrl.startsWith("/files/download") ||
+      actionUrl.startsWith("http://") ||
+      actionUrl.startsWith("https://"));
+
+  const actionProps = actionUrl
+    ? {
+        children: isDownload ? "Download" : "View",
+        onClick: () => {
+          if (isDownload) {
+            const link = document.createElement("a");
+            link.href = actionUrl;
+            link.download = "";
+            link.rel = "noopener noreferrer";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+          } else {
+            navigate(actionUrl);
+          }
+        },
+      }
+    : undefined;
+
+  const toastFn =
+    entry.severity === "success"
+      ? toast.success
+      : entry.severity === "warning"
+        ? toast.warning
+        : entry.severity === "error"
+          ? toast.error
+          : toast.info;
+
+  toastFn(entry.title, {
+    id: entry.id,
+    description: entry.body || undefined,
+    actionProps,
+  });
+}
+
+function LayoutHeaderRight({
+  isNotificationsRoute,
+  unreadCount,
+  isShortcutsOpen,
+  isDark,
+  canRestart,
+  isRestarting,
+  onOpenNotifications,
+  onOpenShortcuts,
+  onToggleTheme,
+  onOpenRestart,
+}: {
+  isNotificationsRoute: boolean;
+  unreadCount: number;
+  isShortcutsOpen: boolean;
+  isDark: boolean;
+  canRestart: boolean;
+  isRestarting: boolean;
+  onOpenNotifications: () => void;
+  onOpenShortcuts: () => void;
+  onToggleTheme: () => void;
+  onOpenRestart: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-1 pr-1">
+      <Button
+        data-notification-trigger="true"
+        variant="ghost"
+        size="icon-sm"
+        onClick={onOpenNotifications}
+        title="Notifications"
+        aria-label="Notifications"
+        className={cn(
+          "relative size-8 rounded-lg cursor-pointer",
+          isNotificationsRoute
+            ? "bg-background text-foreground"
+            : "text-muted-foreground hover:bg-background/80 hover:text-foreground",
+        )}
+      >
+        <AppIcon
+          icon={Bell}
+          size={15}
+          weight={isNotificationsRoute ? "duotone" : "regular"}
+          color={isNotificationsRoute ? "default" : "muted"}
+        />
+        {unreadCount > 0 && (
+          <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-emerald-500 ring-2 ring-muted" />
+        )}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onOpenShortcuts}
+        title="Keyboard shortcuts"
+        aria-label="Keyboard shortcuts"
+        className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
+      >
+        <AppIcon
+          icon={Keyboard}
+          size={15}
+          weight={isShortcutsOpen ? "duotone" : "regular"}
+          color={isShortcutsOpen ? "default" : "muted"}
+        />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onToggleTheme}
+        title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+        className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
+      >
+        <AppIcon icon={isDark ? Sun : Moon} size={15} color="muted" />
+      </Button>
+      {canRestart && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={isRestarting}
+          onClick={onOpenRestart}
+          title="Restart application"
+          aria-label="Restart application"
+          className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
+        >
+          <AppIcon
+            icon={ArrowsClockwise}
+            size={15}
+            color="muted"
+            className={isRestarting ? "animate-spin" : undefined}
+          />
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function LayoutNavigationRail({
+  activeModules,
+  sidebarModule,
+  sidebarHasNav,
+  isSidebarCollapsed,
+  isSettingsRoute,
+  isUserMenuOpen,
+  userInitials,
+  userEmail,
+  onSelectModule,
+  onSelectSettings,
+  onToggleUserMenu,
+}: {
+  activeModules: ModuleDef[];
+  sidebarModule?: ModuleDef;
+  sidebarHasNav: boolean;
+  isSidebarCollapsed: boolean;
+  isSettingsRoute: boolean;
+  isUserMenuOpen: boolean;
+  userInitials: string;
+  userEmail: string;
+  onSelectModule: (moduleId: string) => void;
+  onSelectSettings: () => void;
+  onToggleUserMenu: () => void;
+}) {
+  return (
+    <aside className="relative hidden md:flex h-full shrink-0 items-center">
+      <aside
+        aria-label="Primary Navigation Rail"
+        className={cn(
+          "relative z-30 flex w-13 shrink-0 flex-col items-center justify-between rounded-lg border bg-card py-2 text-foreground select-none font-sans transition-[height,margin,box-shadow] duration-160 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[height,margin] motion-reduce:transition-none",
+          !sidebarHasNav || isSidebarCollapsed
+            ? "m-0 h-full shadow-2xs"
+            : "my-2 ml-2 mr-0 h-[calc(100%-1rem)]",
+        )}
+      >
+        <div className="flex flex-col items-center w-full pb-3">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link
+                to="/"
+                aria-label={`${themeConfig.appName} Workspace`}
+                className="flex items-center justify-center p-0 hover:bg-transparent"
+              >
+                <PlatformIcon />
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              <span>{themeConfig.appName} Workspace</span>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
+        <div className="flex-1 w-full overflow-y-auto overflow-x-hidden no-scrollbar py-1 flex flex-col items-center gap-1.5">
+          {activeModules.map((mod) => {
+            const isActive = sidebarModule?.id === mod.id;
+            const IconComponent = getModuleRailIcon(mod.id);
+            return (
+              <Tooltip key={mod.id}>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant={isActive ? "secondary" : "ghost"}
+                    size="icon-lg"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onSelectModule(mod.id);
+                    }}
+                    aria-label={mod.name ?? mod.id}
+                    aria-current={isActive ? "page" : undefined}
+                    className={cn(
+                      "cursor-pointer",
+                      isActive
+                        ? "bg-muted text-foreground"
+                        : "text-muted-foreground",
+                    )}
+                  >
+                    <AppIcon
+                      icon={IconComponent}
+                      size="lg"
+                      weight={isActive ? "duotone" : "regular"}
+                      color={isActive ? "primary" : "muted"}
+                      className={
+                        isActive
+                          ? "text-primary-foreground dark:text-primary"
+                          : undefined
+                      }
+                    />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="right" sideOffset={10}>
+                  <span>{mod.name ?? mod.id}</span>
+                </TooltipContent>
+              </Tooltip>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col items-center gap-1.5 pt-2.5 border-t border-border/50 w-8">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant={
+                  sidebarModule?.id === "settings" ? "secondary" : "ghost"
+                }
+                size="icon-lg"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onSelectSettings();
+                }}
+                aria-label="Settings"
+                aria-current={isSettingsRoute ? "page" : undefined}
+                className={cn(
+                  "cursor-pointer",
+                  sidebarModule?.id === "settings"
+                    ? "bg-muted text-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                <AppIcon
+                  icon={Gear}
+                  size="lg"
+                  weight={
+                    sidebarModule?.id === "settings" ? "duotone" : "regular"
+                  }
+                  color={sidebarModule?.id === "settings" ? "primary" : "muted"}
+                  className={
+                    sidebarModule?.id === "settings"
+                      ? "text-primary-foreground dark:text-primary"
+                      : undefined
+                  }
+                />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="right" sideOffset={10}>
+              <span>Settings</span>
+            </TooltipContent>
+          </Tooltip>
+
+          <div className="pt-0.5">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  data-user-menu-trigger="true"
+                  type="button"
+                  variant="secondary"
+                  size="icon-lg"
+                  onClick={onToggleUserMenu}
+                  aria-label="User Account Menu"
+                  aria-expanded={isUserMenuOpen}
+                  className={cn(
+                    "relative rounded-lg bg-muted text-[11px] font-semibold text-foreground cursor-pointer ring-1 ring-border/70 hover:ring-foreground/30",
+                    isUserMenuOpen && "ring-2 ring-primary/40",
+                  )}
+                >
+                  <span>{userInitials}</span>
+                  <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={10}>
+                <span>{userEmail}</span>
+              </TooltipContent>
+            </Tooltip>
+          </div>
+        </div>
+      </aside>
+
+      {sidebarHasNav && sidebarModule && (
+        <ModuleSidebar module={sidebarModule} isCollapsed={isSidebarCollapsed} />
+      )}
+    </aside>
+  );
+}
+
+function LayoutRightPanel({
+  isLg,
+  rightPanelOpen,
+  setRightPanelOpen,
+  rightPanelAnimate,
+  rightPanelWidthClass,
+  setRightPanelEl,
+}: {
+  isLg: boolean;
+  rightPanelOpen: boolean;
+  setRightPanelOpen: (open: boolean) => void;
+  rightPanelAnimate: boolean;
+  rightPanelWidthClass: string;
+  setRightPanelEl: (el: HTMLDivElement | null) => void;
+}) {
+  if (isLg) {
+    return (
+      <aside
+        inert={!rightPanelOpen || undefined}
+        aria-hidden={!rightPanelOpen}
+        className={cn(
+          "h-full shrink-0 overflow-hidden rounded-lg bg-background will-change-[width,opacity] motion-reduce:transition-none",
+          rightPanelAnimate &&
+            "transition-[width,margin,opacity,border-color] duration-(--motion-duration-medium3) ease-(--motion-easing-emphasized-decelerate)",
+          rightPanelOpen
+            ? cn("opacity-100 border shadow-2xs", rightPanelWidthClass)
+            : cn(
+                "w-0 -ml-1 border-0 opacity-0 pointer-events-none",
+                rightPanelAnimate &&
+                  "duration-(--motion-duration-medium1) ease-(--motion-easing-emphasized-accelerate)",
+              ),
+        )}
+      >
+        <div
+          ref={setRightPanelEl}
+          className={cn("h-full", rightPanelWidthClass)}
+        />
+      </aside>
+    );
+  }
+  return (
+    <Drawer
+      open={rightPanelOpen}
+      onOpenChange={setRightPanelOpen}
+      showSwipeHandle
+    >
+      <DrawerContent className="h-[85dvh] max-h-[85dvh] pb-[env(safe-area-inset-bottom)]">
+        <div
+          ref={setRightPanelEl}
+          className="h-full w-full overflow-hidden"
+        />
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+function RestartApplicationDialog({
+  open,
+  onOpenChange,
+  isRestarting,
+  onConfirm,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  isRestarting: boolean;
+  onConfirm: () => Promise<void>;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Restart Application</DialogTitle>
+          <DialogDescription>
+            Active requests will be drained and the host process will restart.
+            Connected clients will briefly reconnect.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isRestarting}
+            onClick={() => onOpenChange(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={isRestarting}
+            onClick={() => void onConfirm()}
+          >
+            {isRestarting ? "Restarting..." : "Restart Now"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function useLayoutController(modules: ModuleDef[]) {
   const isLg = useIsLargeScreen();
   const { loading, user, logout } = useAuth();
   const location = useLocation();
@@ -110,47 +536,7 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
       (entry: NotificationEntry) => {
         if (seenToastIdsRef.current.has(entry.id)) return;
         seenToastIdsRef.current.add(entry.id);
-
-        const actionUrl = entry.actionUrl?.trim();
-        const isDownload =
-          Boolean(actionUrl) &&
-          (actionUrl.startsWith("/files/download") ||
-            actionUrl.startsWith("http://") ||
-            actionUrl.startsWith("https://"));
-
-        const actionProps = actionUrl
-          ? {
-              children: isDownload ? "Download" : "View",
-              onClick: () => {
-                if (isDownload) {
-                  const link = document.createElement("a");
-                  link.href = actionUrl;
-                  link.download = "";
-                  link.rel = "noopener noreferrer";
-                  document.body.appendChild(link);
-                  link.click();
-                  link.remove();
-                } else {
-                  navigate(actionUrl);
-                }
-              },
-            }
-          : undefined;
-
-        const toastFn =
-          entry.severity === "success"
-            ? toast.success
-            : entry.severity === "warning"
-              ? toast.warning
-              : entry.severity === "error"
-                ? toast.error
-                : toast.info;
-
-        toastFn(entry.title, {
-          id: entry.id,
-          description: entry.body || undefined,
-          actionProps,
-        });
+        showNotificationToast(entry, navigate);
       },
       [navigate],
     ),
@@ -196,7 +582,15 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
       );
     }
   }, [isRestarting]);
-  const [isMobileNavOpen, setIsMobileNavOpen] = React.useState(false);
+
+  const [mobileNavPath, setMobileNavPath] = React.useState<string | null>(null);
+  const isMobileNavOpen = mobileNavPath === location.pathname;
+  const setIsMobileNavOpen = React.useCallback(
+    (open: boolean) => {
+      setMobileNavPath(open ? location.pathname : null);
+    },
+    [location.pathname],
+  );
   const [rightPanelEl, setRightPanelEl] = React.useState<HTMLDivElement | null>(
     null,
   );
@@ -218,42 +612,37 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
   );
   const searchInputRef = React.useRef<HTMLInputElement>(null);
 
-  const toggleTheme = React.useCallback(() => {
-    setIsDark((prev) => {
-      const next = !prev;
-      document.documentElement.classList.toggle("dark", next);
-      document.documentElement.style.colorScheme = next ? "dark" : "light";
-      const meta = document.getElementById("app-theme-color");
-      if (meta) meta.setAttribute("content", next ? "#09090b" : "#ffffff");
-      try {
-        localStorage.setItem("baseplate_theme", next ? "dark" : "light");
-      } catch {
-        // ignore
-      }
-      setFavicon(next);
-      return next;
-    });
-  }, []);
-
-  const setSidebarCollapsed = React.useCallback((collapsed: boolean) => {
-    setIsSidebarCollapsed(collapsed);
+  React.useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+    document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+    const meta = document.getElementById("app-theme-color");
+    if (meta) meta.setAttribute("content", isDark ? "#09090b" : "#ffffff");
     try {
-      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(collapsed));
+      localStorage.setItem("baseplate_theme", isDark ? "dark" : "light");
     } catch {
       // ignore
     }
+    setFavicon(isDark);
+  }, [isDark]);
+
+  const toggleTheme = React.useCallback(() => {
+    setIsDark((prev) => !prev);
+  }, []);
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(SIDEBAR_STORAGE_KEY, String(isSidebarCollapsed));
+    } catch {
+      // ignore
+    }
+  }, [isSidebarCollapsed]);
+
+  const setSidebarCollapsed = React.useCallback((collapsed: boolean) => {
+    setIsSidebarCollapsed(collapsed);
   }, []);
 
   const toggleSidebar = React.useCallback(() => {
-    setIsSidebarCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    setIsSidebarCollapsed((prev) => !prev);
   }, []);
 
   const { data: readyModuleIds } = useQuery({
@@ -265,6 +654,8 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
       }>("system", `query ReadyModules { readyModules { id version } }`);
       return new Set((res.readyModules ?? []).map((m) => m.id));
     },
+    staleTime: 10_000,
+    refetchOnWindowFocus: false,
   });
 
   const activeModules = React.useMemo(
@@ -276,7 +667,8 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
   );
 
   const isSettingsRoute = location.pathname.startsWith("/settings");
-  const isNotificationsRoute = location.pathname.startsWith("/notifications");
+  const isNotificationsRoute =
+    location.pathname.startsWith("/notifications");
   const disabledRouteModule = React.useMemo(
     () =>
       !isSettingsRoute && !isNotificationsRoute && readyModuleIds
@@ -310,16 +702,23 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
             location.pathname.startsWith(`/${m.id}/`),
         ) ?? activeModules[0]);
 
-  const [browsedModuleId, setBrowsedModuleId] = React.useState<string | null>(
-    () => (isSettingsRoute ? "settings" : (routeModule?.id ?? null)),
+  const defaultBrowsedModuleId = isSettingsRoute
+    ? "settings"
+    : (routeModule?.id ?? null);
+  const [moduleOverride, setModuleOverride] = React.useState<{
+    path: string;
+    id: string;
+  } | null>(null);
+  const browsedModuleId =
+    moduleOverride?.path === location.pathname
+      ? moduleOverride.id
+      : defaultBrowsedModuleId;
+  const setBrowsedModuleId = React.useCallback(
+    (id: string) => {
+      setModuleOverride({ path: location.pathname, id });
+    },
+    [location.pathname],
   );
-
-  React.useEffect(() => {
-    setBrowsedModuleId(
-      isSettingsRoute ? "settings" : (routeModule?.id ?? null),
-    );
-    setIsMobileNavOpen(false);
-  }, [location.pathname, isSettingsRoute, routeModule?.id]);
 
   const sidebarModule = React.useMemo(() => {
     if (browsedModuleId === "settings") return settingsModule;
@@ -361,8 +760,10 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
       browsedModuleId,
       isSidebarCollapsed,
       navigate,
-      toggleSidebar,
+      setBrowsedModuleId,
+      setIsMobileNavOpen,
       setSidebarCollapsed,
+      toggleSidebar,
     ],
   );
 
@@ -375,7 +776,13 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
     if (isSidebarCollapsed) {
       setSidebarCollapsed(false);
     }
-  }, [browsedModuleId, isSidebarCollapsed, toggleSidebar, setSidebarCollapsed]);
+  }, [
+    browsedModuleId,
+    isSidebarCollapsed,
+    setBrowsedModuleId,
+    setSidebarCollapsed,
+    toggleSidebar,
+  ]);
 
   const globalShortcuts = React.useMemo<ShortcutDefinition[]>(() => {
     const core: ShortcutDefinition[] = [
@@ -434,7 +841,54 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
 
   useShortcuts(globalShortcuts);
 
-  if (loading) {
+  return {
+    isLg,
+    loading,
+    user,
+    logout,
+    location,
+    navigate,
+    isDark,
+    toggleTheme,
+    isSidebarCollapsed,
+    setSidebarCollapsed,
+    toggleSidebar,
+    isUserMenuOpen,
+    setIsUserMenuOpen,
+    isShortcutsOpen,
+    setIsShortcutsOpen,
+    isRestartOpen,
+    setIsRestartOpen,
+    isRestarting,
+    canRestart,
+    unreadCount,
+    handleRestartApp,
+    isMobileNavOpen,
+    setIsMobileNavOpen,
+    setRightPanelEl,
+    rightPanelOpen,
+    setRightPanelOpen,
+    rightPanelAnimate,
+    rightPanelWidthClass,
+    rightPanelSlotValue,
+    searchInputRef,
+    activeModules,
+    isSettingsRoute,
+    isNotificationsRoute,
+    disabledRouteModule,
+    routeModule,
+    setBrowsedModuleId,
+    sidebarModule,
+    sidebarHasNav,
+    handleSelectModule,
+    handleSelectSettings,
+  };
+}
+
+export function Layout({ modules }: { modules: ModuleDef[] }) {
+  const c = useLayoutController(modules);
+
+  if (c.loading) {
     return (
       <div className="flex h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
         Loading {themeConfig.appName}...
@@ -442,452 +896,180 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
     );
   }
 
-  if (!user) {
+  if (!c.user) {
     return (
       <Navigate
         to="/login"
-        state={{ from: `${location.pathname}${location.search}` }}
+        state={{ from: `${c.location.pathname}${c.location.search}` }}
         replace
       />
     );
   }
 
-  const userInitials = (user.email.split("@")[0] || "AD")
+  const userInitials = (c.user.email.split("@")[0] || "AD")
     .slice(0, 2)
     .toUpperCase();
 
   return (
     <TooltipProvider delay={120}>
       <div className="flex h-dvh w-full flex-col overflow-hidden bg-muted text-foreground font-sans">
-        {/* Fixed Top Shell Header */}
         <ShellHeader
           left={
             <div className="flex items-center gap-2 min-w-0 pl-1">
-              {sidebarModule && (
+              {c.sidebarModule && (
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={toggleSidebar}
+                  onClick={c.toggleSidebar}
                   title={
-                    isSidebarCollapsed
+                    c.isSidebarCollapsed
                       ? "Expand Sidebar (⌘B)"
                       : "Collapse Sidebar (⌘B)"
                   }
                   aria-label="Toggle Module Sidebar"
-                  aria-pressed={!isSidebarCollapsed}
+                  aria-pressed={!c.isSidebarCollapsed}
                 >
                   <AppIcon
                     icon={SidebarSimple}
                     size={15}
-                    weight={!isSidebarCollapsed ? "duotone" : "regular"}
-                    color={!isSidebarCollapsed ? "default" : "muted"}
+                    weight={!c.isSidebarCollapsed ? "duotone" : "regular"}
+                    color={!c.isSidebarCollapsed ? "default" : "muted"}
                   />
                 </Button>
               )}
               <span className="truncate text-xs font-semibold tracking-tight text-foreground">
-                {routeModule?.name ?? themeConfig.appName}
+                {c.routeModule?.name ?? themeConfig.appName}
               </span>
             </div>
           }
           searchProps={{
-            inputRef: searchInputRef,
+            inputRef: c.searchInputRef,
             onTriggerCommand: () => {
-              searchInputRef.current?.focus();
-              searchInputRef.current?.select();
+              c.searchInputRef.current?.focus();
+              c.searchInputRef.current?.select();
             },
           }}
           right={
-            <div className="flex items-center gap-1 pr-1">
-              <Button
-                data-notification-trigger="true"
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => {
-                  setIsUserMenuOpen(false);
-                  navigate("/notifications");
-                }}
-                title="Notifications"
-                aria-label="Notifications"
-                className={cn(
-                  "relative size-8 rounded-lg cursor-pointer",
-                  isNotificationsRoute
-                    ? "bg-background text-foreground"
-                    : "text-muted-foreground hover:bg-background/80 hover:text-foreground",
-                )}
-              >
-                <AppIcon
-                  icon={Bell}
-                  size={15}
-                  weight={isNotificationsRoute ? "duotone" : "regular"}
-                  color={isNotificationsRoute ? "default" : "muted"}
-                />
-                {unreadCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-emerald-500 ring-2 ring-muted" />
-                )}
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => {
-                  setIsUserMenuOpen(false);
-                  setIsShortcutsOpen(true);
-                }}
-                title="Keyboard shortcuts"
-                aria-label="Keyboard shortcuts"
-                className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
-              >
-                <AppIcon
-                  icon={Keyboard}
-                  size={15}
-                  weight={isShortcutsOpen ? "duotone" : "regular"}
-                  color={isShortcutsOpen ? "default" : "muted"}
-                />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={toggleTheme}
-                title={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                aria-label={
-                  isDark ? "Switch to light mode" : "Switch to dark mode"
-                }
-                className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
-              >
-                <AppIcon icon={isDark ? Sun : Moon} size={15} color="muted" />
-              </Button>
-              {canRestart && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={isRestarting}
-                  onClick={() => {
-                    setIsUserMenuOpen(false);
-                    setIsRestartOpen(true);
-                  }}
-                  title="Restart application"
-                  aria-label="Restart application"
-                  className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
-                >
-                  <AppIcon
-                    icon={ArrowsClockwise}
-                    size={15}
-                    color="muted"
-                    className={isRestarting ? "animate-spin" : undefined}
-                  />
-                </Button>
-              )}
-            </div>
+            <LayoutHeaderRight
+              isNotificationsRoute={c.isNotificationsRoute}
+              unreadCount={c.unreadCount}
+              isShortcutsOpen={c.isShortcutsOpen}
+              isDark={c.isDark}
+              canRestart={c.canRestart}
+              isRestarting={c.isRestarting}
+              onOpenNotifications={() => {
+                c.setIsUserMenuOpen(false);
+                c.navigate("/notifications");
+              }}
+              onOpenShortcuts={() => {
+                c.setIsUserMenuOpen(false);
+                c.setIsShortcutsOpen(true);
+              }}
+              onToggleTheme={c.toggleTheme}
+              onOpenRestart={() => {
+                c.setIsUserMenuOpen(false);
+                c.setIsRestartOpen(true);
+              }}
+            />
           }
         />
 
-        {/* Main Dock + Workspace Area */}
         <div className="relative flex flex-1 min-h-0 w-full overflow-hidden p-0 gap-0 md:px-2 md:pb-2 md:gap-1">
-          {/* 1. Floating Dock (Icon Rail floating inside full-height Module Sidebar) */}
-          <aside className="relative hidden md:flex h-full shrink-0 items-center">
-            <aside
-              aria-label="Primary Navigation Rail"
-              className={cn(
-                "relative z-30 flex w-13 shrink-0 flex-col items-center justify-between rounded-lg border bg-card py-2 text-foreground select-none font-sans transition-[height,margin,box-shadow] duration-160 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[height,margin] motion-reduce:transition-none",
-                !sidebarHasNav || isSidebarCollapsed
-                  ? "m-0 h-full shadow-2xs"
-                  : "my-2 ml-2 mr-0 h-[calc(100%-1rem)]",
-              )}
-            >
-              {/* Top: Brand Mark */}
-              <div className="flex flex-col items-center w-full pb-3">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Link
-                      to="/"
-                      aria-label={`${themeConfig.appName} Workspace`}
-                      className="flex items-center justify-center p-0 hover:bg-transparent"
-                    >
-                      <PlatformIcon />
-                    </Link>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" sideOffset={10}>
-                    <span>{themeConfig.appName} Workspace</span>
-                  </TooltipContent>
-                </Tooltip>
-              </div>
+          <LayoutNavigationRail
+            activeModules={c.activeModules}
+            sidebarModule={c.sidebarModule}
+            sidebarHasNav={c.sidebarHasNav}
+            isSidebarCollapsed={c.isSidebarCollapsed}
+            isSettingsRoute={c.isSettingsRoute}
+            isUserMenuOpen={c.isUserMenuOpen}
+            userInitials={userInitials}
+            userEmail={c.user.email}
+            onSelectModule={c.handleSelectModule}
+            onSelectSettings={c.handleSelectSettings}
+            onToggleUserMenu={() => c.setIsUserMenuOpen((prev) => !prev)}
+          />
 
-              {/* Middle: Floating Module Icons */}
-              <div className="flex-1 w-full overflow-y-auto overflow-x-hidden no-scrollbar py-1 flex flex-col items-center gap-1.5">
-                {activeModules.map((mod) => {
-                  const isActive = sidebarModule?.id === mod.id;
-                  const IconComponent =
-                    mod.id === "docs"
-                      ? BookBookmark
-                      : mod.id === "reporting"
-                        ? ChartBar
-                        : mod.id === "system"
-                          ? Gear
-                          : Cube;
-                  return (
-                    <Tooltip key={mod.id}>
-                      <TooltipTrigger asChild>
-                        <Button
-                          type="button"
-                          variant={isActive ? "secondary" : "ghost"}
-                          size="icon-lg"
-                          onClick={(e) => {
-                            e.currentTarget.blur();
-                            handleSelectModule(mod.id);
-                          }}
-                          aria-label={mod.name ?? mod.id}
-                          aria-current={isActive ? "page" : undefined}
-                          className={cn(
-                            "cursor-pointer",
-                            isActive
-                              ? "bg-muted text-foreground"
-                              : "text-muted-foreground",
-                          )}
-                        >
-                          <AppIcon
-                            icon={IconComponent}
-                            size="lg"
-                            weight={isActive ? "duotone" : "regular"}
-                            color={isActive ? "primary" : "muted"}
-                            className={
-                              isActive
-                                ? "text-primary-foreground dark:text-primary"
-                                : undefined
-                            }
-                          />
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent side="right" sideOffset={10}>
-                        <span>{mod.name ?? mod.id}</span>
-                      </TooltipContent>
-                    </Tooltip>
-                  );
-                })}
-              </div>
-
-              {/* Bottom Utility Cluster: Settings & User Avatar */}
-              <div className="flex flex-col items-center gap-1.5 pt-2.5 border-t border-border/50 w-8">
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant={
-                        sidebarModule?.id === "settings" ? "secondary" : "ghost"
-                      }
-                      size="icon-lg"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        handleSelectSettings();
-                      }}
-                      aria-label="Settings"
-                      aria-current={isSettingsRoute ? "page" : undefined}
-                      className={cn(
-                        "cursor-pointer",
-                        sidebarModule?.id === "settings"
-                          ? "bg-muted text-foreground"
-                          : "text-muted-foreground",
-                      )}
-                    >
-                      <AppIcon
-                        icon={Gear}
-                        size="lg"
-                        weight={
-                          sidebarModule?.id === "settings"
-                            ? "duotone"
-                            : "regular"
-                        }
-                        color={
-                          sidebarModule?.id === "settings" ? "primary" : "muted"
-                        }
-                        className={
-                          sidebarModule?.id === "settings"
-                            ? "text-primary-foreground dark:text-primary"
-                            : undefined
-                        }
-                      />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="right" sideOffset={10}>
-                    <span>Settings</span>
-                  </TooltipContent>
-                </Tooltip>
-
-                <div className="pt-0.5">
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        data-user-menu-trigger="true"
-                        type="button"
-                        variant="secondary"
-                        size="icon-lg"
-                        onClick={() => {
-                          setIsUserMenuOpen((prev) => !prev);
-                        }}
-                        aria-label="User Account Menu"
-                        aria-expanded={isUserMenuOpen}
-                        className={cn(
-                          "relative rounded-lg bg-muted text-[11px] font-semibold text-foreground cursor-pointer ring-1 ring-border/70 hover:ring-foreground/30",
-                          isUserMenuOpen && "ring-2 ring-primary/40",
-                        )}
-                      >
-                        <span>{userInitials}</span>
-                        <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="right" sideOffset={10}>
-                      <span>{user.email}</span>
-                    </TooltipContent>
-                  </Tooltip>
-                </div>
-              </div>
-            </aside>
-
-            {/* Full-Height Overlapping Module Sidebar */}
-            {sidebarHasNav && sidebarModule && (
-              <ModuleSidebar
-                module={sidebarModule}
-                isCollapsed={isSidebarCollapsed}
-              />
-            )}
-          </aside>
-
-          {/* 2. Floating Main Workspace Card with BreadcrumbsBar */}
-          <WorkspaceSidePanelSlotContext.Provider value={rightPanelSlotValue}>
+          <WorkspaceSidePanelSlotContext.Provider value={c.rightPanelSlotValue}>
             <main className="relative flex flex-1 min-w-0 h-full flex-col overflow-hidden rounded-none border-0 md:rounded-lg md:border bg-background shadow-2xs">
               <BreadcrumbsBar
-                module={routeModule}
-                pathname={location.pathname}
-                onOpenMobileNav={() => setIsMobileNavOpen(true)}
+                module={c.routeModule}
+                pathname={c.location.pathname}
+                onOpenMobileNav={() => c.setIsMobileNavOpen(true)}
               />
               <div className="relative flex-1 overflow-auto bg-background pb-[env(safe-area-inset-bottom)] md:pb-0">
                 <NuqsAdapter>
                   <div
-                    key={location.pathname}
+                    key={c.location.pathname}
                     className="h-full w-full animate-page-enter"
                   >
-                    {disabledRouteModule ? <NotFoundPage /> : <Outlet />}
+                    {c.disabledRouteModule ? <NotFoundPage /> : <Outlet />}
                   </div>
                 </NuqsAdapter>
               </div>
             </main>
           </WorkspaceSidePanelSlotContext.Provider>
 
-          {/* 3. Right Side Panel: Docked sibling on lg+, Bottom Drawer on < lg */}
-          {isLg ? (
-            <aside
-              inert={!rightPanelOpen || undefined}
-              aria-hidden={!rightPanelOpen}
-              className={cn(
-                "h-full shrink-0 overflow-hidden rounded-lg bg-background will-change-[width,opacity] motion-reduce:transition-none",
-                rightPanelAnimate &&
-                  "transition-[width,margin,opacity,border-color] duration-(--motion-duration-medium3) ease-(--motion-easing-emphasized-decelerate)",
-                rightPanelOpen
-                  ? cn("opacity-100 border shadow-2xs", rightPanelWidthClass)
-                  : cn(
-                      "w-0 -ml-1 border-0 opacity-0 pointer-events-none",
-                      rightPanelAnimate &&
-                        "duration-(--motion-duration-medium1) ease-(--motion-easing-emphasized-accelerate)",
-                    ),
-              )}
-            >
-              <div
-                ref={setRightPanelEl}
-                className={cn("h-full", rightPanelWidthClass)}
-              />
-            </aside>
-          ) : (
-            <Drawer
-              open={rightPanelOpen}
-              onOpenChange={setRightPanelOpen}
-              showSwipeHandle
-            >
-              <DrawerContent className="h-[85dvh] max-h-[85dvh] pb-[env(safe-area-inset-bottom)]">
-                <div
-                  ref={setRightPanelEl}
-                  className="h-full w-full overflow-hidden"
-                />
-              </DrawerContent>
-            </Drawer>
-          )}
+          <LayoutRightPanel
+            isLg={c.isLg}
+            rightPanelOpen={c.rightPanelOpen}
+            setRightPanelOpen={c.setRightPanelOpen}
+            rightPanelAnimate={c.rightPanelAnimate}
+            rightPanelWidthClass={c.rightPanelWidthClass}
+            setRightPanelEl={c.setRightPanelEl}
+          />
         </div>
 
         <MobileNavDrawer
-          isOpen={isMobileNavOpen}
-          onClose={() => setIsMobileNavOpen(false)}
-          modules={activeModules}
-          activeModule={sidebarModule}
-          onSelectModule={(moduleId) => setBrowsedModuleId(moduleId)}
-          onSelectSettings={() => setBrowsedModuleId("settings")}
-          isNotificationsOpen={isNotificationsRoute}
+          isOpen={c.isMobileNavOpen}
+          onClose={() => c.setIsMobileNavOpen(false)}
+          modules={c.activeModules}
+          activeModule={c.sidebarModule}
+          onSelectModule={(moduleId) => c.setBrowsedModuleId(moduleId)}
+          onSelectSettings={() => c.setBrowsedModuleId("settings")}
+          isNotificationsOpen={c.isNotificationsRoute}
           onToggleNotifications={() => {
-            setIsUserMenuOpen(false);
-            setIsMobileNavOpen(false);
-            navigate("/notifications");
+            c.setIsUserMenuOpen(false);
+            c.setIsMobileNavOpen(false);
+            c.navigate("/notifications");
           }}
-          isUserMenuOpen={isUserMenuOpen}
-          onToggleUserMenu={() => {
-            setIsUserMenuOpen((prev) => !prev);
-          }}
+          isUserMenuOpen={c.isUserMenuOpen}
+          onToggleUserMenu={() => c.setIsUserMenuOpen((prev) => !prev)}
           userInitials={userInitials}
         />
 
         <UserMenuPopover
-          isOpen={isUserMenuOpen}
-          onClose={() => setIsUserMenuOpen(false)}
-          onToggleTheme={toggleTheme}
+          isOpen={c.isUserMenuOpen}
+          onClose={() => c.setIsUserMenuOpen(false)}
+          onToggleTheme={c.toggleTheme}
           onOpenSettings={() => {
-            setIsUserMenuOpen(false);
-            if (isSidebarCollapsed) {
-              setSidebarCollapsed(false);
+            c.setIsUserMenuOpen(false);
+            if (c.isSidebarCollapsed) {
+              c.setSidebarCollapsed(false);
             }
-            navigate("/settings/personal");
+            c.navigate("/settings/personal");
           }}
           onOpenShortcuts={() => {
-            setIsUserMenuOpen(false);
-            setIsShortcutsOpen(true);
+            c.setIsUserMenuOpen(false);
+            c.setIsShortcutsOpen(true);
           }}
-          onSignOut={() => void logout()}
-          isDark={isDark}
-          userEmail={user.email}
-          userRole={user.userType || "Admin"}
+          onSignOut={() => void c.logout()}
+          isDark={c.isDark}
+          userEmail={c.user.email}
+          userRole={c.user.userType || "Admin"}
         />
 
         <ShortcutCheatSheetDialog
-          open={isShortcutsOpen}
-          onOpenChange={setIsShortcutsOpen}
+          open={c.isShortcutsOpen}
+          onOpenChange={c.setIsShortcutsOpen}
         />
 
-        {canRestart && (
-          <Dialog open={isRestartOpen} onOpenChange={setIsRestartOpen}>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>Restart Application</DialogTitle>
-                <DialogDescription>
-                  Active requests will be drained and the host process will
-                  restart. Connected clients will briefly reconnect.
-                </DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isRestarting}
-                  onClick={() => setIsRestartOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={isRestarting}
-                  onClick={() => void handleRestartApp()}
-                >
-                  {isRestarting ? "Restarting..." : "Restart Now"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+        {c.canRestart && (
+          <RestartApplicationDialog
+            open={c.isRestartOpen}
+            onOpenChange={c.setIsRestartOpen}
+            isRestarting={c.isRestarting}
+            onConfirm={c.handleRestartApp}
+          />
         )}
 
         <PendingChordIndicator />

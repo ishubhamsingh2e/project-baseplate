@@ -83,7 +83,8 @@ function matchesFilters<TData extends Record<string, any>>(
     if (def.type === "multi-select-dropdown" && Array.isArray(raw)) {
       if (raw.length === 0) continue;
       if (Array.isArray(cell)) {
-        if (!raw.some((r) => cell.includes(r))) return false;
+        const cellSet = new Set(cell);
+        if (!raw.some((r) => cellSet.has(r))) return false;
       } else if (!raw.includes(String(cell))) {
         return false;
       }
@@ -123,13 +124,15 @@ function matchesFilters<TData extends Record<string, any>>(
   return true;
 }
 
+const EMPTY_FILTERS: FilterDefinition[] = [];
+
 export function SettingsTablePage<TData extends Record<string, any>>({
   title,
   description,
   data,
   columns,
   getRowId,
-  filters = [],
+  filters = EMPTY_FILTERS,
   isLoading,
   isError,
   errorMessage,

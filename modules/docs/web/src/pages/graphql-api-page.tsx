@@ -121,7 +121,461 @@ function buildOperationTemplate(
   };
 }
 
-export function GraphqlApiPage() {
+function GraphqlSdlSidePanel({
+  activeModule,
+  copiedKey,
+  onCopy,
+  onClose,
+}: {
+  activeModule: ModuleSchemaDoc;
+  copiedKey: string | null;
+  onCopy: (text: string, key: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <DockedSidePanel>
+      <DockedSidePanelHeader onClose={onClose}>
+        <DockedSidePanelTitle>
+          {activeModule.moduleId}.graphqls
+        </DockedSidePanelTitle>
+        <DockedSidePanelDescription>
+          Endpoint: POST {activeModule.endpoint}
+        </DockedSidePanelDescription>
+      </DockedSidePanelHeader>
+      <DockedSidePanelBody>
+        <div className="overflow-auto rounded-lg border border-border bg-surface-sunken p-3">
+          <HighlightedCode code={activeModule.sdl} language="graphql" />
+        </div>
+      </DockedSidePanelBody>
+      <DockedSidePanelFooter>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Close
+        </Button>
+        <Button
+          type="button"
+          onClick={() => onCopy(activeModule.sdl, "graphql-sdl")}
+          className="gap-1.5"
+        >
+          <AppIcon
+            icon={copiedKey === "graphql-sdl" ? Check : Copy}
+            size="sm"
+            color="inherit"
+          />
+          <span>Copy SDL</span>
+        </Button>
+      </DockedSidePanelFooter>
+    </DockedSidePanel>
+  );
+}
+
+function GraphqlOperationsList({
+  section,
+  selectedModuleId,
+  visibleOperations,
+  visibleTypes,
+  onLoadField,
+}: {
+  section: "queries" | "mutations" | "subscriptions" | "types";
+  selectedModuleId: string;
+  visibleOperations: Array<{ module: ModuleSchemaDoc; field: FieldDoc }>;
+  visibleTypes: Array<{ module: ModuleSchemaDoc; type: TypeDoc }>;
+  onLoadField: (
+    mod: ModuleSchemaDoc,
+    opType: "query" | "mutation" | "subscription",
+    field: FieldDoc,
+  ) => void;
+}) {
+  if (section === "types") {
+    if (visibleTypes.length === 0) {
+      return (
+        <div className="p-6 text-center text-xs text-muted-foreground">
+          No types found.
+        </div>
+      );
+    }
+    return visibleTypes.map(({ module: mod, type: t }) => (
+      <div key={`${mod.moduleId}:${t.name}`} className="space-y-1 px-3 py-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {selectedModuleId === "all" && (
+              <Badge variant="secondary" className="font-mono text-[10px]">
+                {mod.moduleId}
+              </Badge>
+            )}
+            <code className="font-mono text-xs font-semibold text-foreground">
+              {t.name}
+            </code>
+          </div>
+          <Badge variant="outline" className="font-mono text-[10px]">
+            {t.kind}
+          </Badge>
+        </div>
+        {t.fields && t.fields.length > 0 && (
+          <div className="space-y-0.5 pl-2 border-l border-border">
+            {t.fields.map((f) => (
+              <div
+                key={f.name}
+                className="font-mono text-[11px] text-muted-foreground"
+              >
+                <span className="text-foreground">{f.name}</span>: {f.type}
+              </div>
+            ))}
+          </div>
+        )}
+        {t.enumValues && t.enumValues.length > 0 && (
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {t.enumValues.map((ev) => (
+              <code
+                key={ev}
+                className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground"
+              >
+                {ev}
+              </code>
+            ))}
+          </div>
+        )}
+      </div>
+    ));
+  }
+
+  if (visibleOperations.length === 0) {
+    return (
+      <div className="p-6 text-center text-xs text-muted-foreground">
+        No {section} defined.
+      </div>
+    );
+  }
+
+  const opType =
+    section === "queries"
+      ? "query"
+      : section === "mutations"
+        ? "mutation"
+        : "subscription";
+
+  return visibleOperations.map(({ module: mod, field }) => (
+    <div key={`${mod.moduleId}:${field.name}`} className="px-3 py-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          {selectedModuleId === "all" && (
+            <Badge
+              variant="secondary"
+              className="mr-1.5 font-mono text-[10px]"
+            >
+              {mod.moduleId}
+            </Badge>
+          )}
+          <code className="font-mono text-xs font-semibold text-foreground break-all">
+            {field.name}
+            {field.args && field.args.length > 0
+              ? `(${field.args.map((a) => `${a.name}: ${a.type}`).join(", ")})`
+              : ""}
+          </code>
+          <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
+            : {field.type}
+          </span>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => onLoadField(mod, opType, field)}
+        >
+          Load
+        </Button>
+      </div>
+      {field.description && (
+        <p className="text-[11px] text-muted-foreground">{field.description}</p>
+      )}
+      {field.permission && (
+        <div className="flex items-center gap-1 pt-0.5">
+          <AppIcon icon={ShieldCheck} size="xs" color="primary" />
+          <code className="font-mono text-[10px] text-muted-foreground">
+            @requires(&quot;{field.permission}&quot;)
+          </code>
+        </div>
+      )}
+    </div>
+  ));
+}
+
+function GraphqlOperationsCatalog({
+  searchInputRef,
+  search,
+  setSearch,
+  modules,
+  selectedModuleId,
+  onSelectModule,
+  section,
+  setSection,
+  sectionCounts,
+  loading,
+  activeModule,
+  visibleOperations,
+  visibleTypes,
+  onLoadField,
+}: {
+  searchInputRef: React.RefObject<HTMLInputElement | null>;
+  search: string;
+  setSearch: (val: string) => void;
+  modules: ModuleSchemaDoc[];
+  selectedModuleId: string;
+  onSelectModule: (val: string) => void;
+  section: "queries" | "mutations" | "subscriptions" | "types";
+  setSection: (val: "queries" | "mutations" | "subscriptions" | "types") => void;
+  sectionCounts: {
+    queries: number;
+    mutations: number;
+    subscriptions: number;
+    types: number;
+  };
+  loading: boolean;
+  activeModule: ModuleSchemaDoc | undefined;
+  visibleOperations: Array<{ module: ModuleSchemaDoc; field: FieldDoc }>;
+  visibleTypes: Array<{ module: ModuleSchemaDoc; type: TypeDoc }>;
+  onLoadField: (
+    mod: ModuleSchemaDoc,
+    opType: "query" | "mutation" | "subscription",
+    field: FieldDoc,
+  ) => void;
+}) {
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+        <div className="relative flex-1 min-w-0">
+          <AppIcon
+            icon={MagnifyingGlass}
+            size="sm"
+            color="muted"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
+          />
+          <Input
+            ref={searchInputRef}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search operations, types, permissions..."
+            className="h-8 pl-8 pr-9 text-xs"
+          />
+          <KbdShortcut
+            combo="/"
+            size="xs"
+            className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2"
+          />
+        </div>
+        {modules.length > 0 && (
+          <Select
+            value={selectedModuleId}
+            onValueChange={(val) => {
+              if (val) onSelectModule(val);
+            }}
+          >
+            <SelectTrigger className="h-8! data-[size=default]:h-8 w-full sm:w-36 shrink-0 font-mono">
+              <SelectValue placeholder="Module" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all" className="font-mono">
+                all
+              </SelectItem>
+              {modules.map((m) => (
+                <SelectItem
+                  key={m.moduleId}
+                  value={m.moduleId}
+                  className="font-mono"
+                >
+                  {m.moduleId}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+      </div>
+
+      <Tabs
+        value={section}
+        onValueChange={(v) =>
+          setSection(v as "queries" | "mutations" | "subscriptions" | "types")
+        }
+      >
+        <TabsList className="justify-start max-w-full overflow-x-auto no-scrollbar">
+          <TabsTrigger value="queries">
+            Queries ({sectionCounts.queries})
+          </TabsTrigger>
+          <TabsTrigger value="mutations">
+            Mutations ({sectionCounts.mutations})
+          </TabsTrigger>
+          <TabsTrigger value="subscriptions">
+            Subs ({sectionCounts.subscriptions})
+          </TabsTrigger>
+          <TabsTrigger value="types">Types ({sectionCounts.types})</TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      <div className="divide-y divide-border rounded-lg border border-border bg-background">
+        {loading && !activeModule ? (
+          <div className="p-6 text-center text-xs text-muted-foreground">
+            Loading GraphQL schemas...
+          </div>
+        ) : (
+          <GraphqlOperationsList
+            section={section}
+            selectedModuleId={selectedModuleId}
+            visibleOperations={visibleOperations}
+            visibleTypes={visibleTypes}
+            onLoadField={onLoadField}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function GraphqlPlaygroundRightPanel({
+  activeModule,
+  formRef,
+  graphqlFields,
+  initialTemplate,
+  responseState,
+  copiedKey,
+  onCopy,
+  onExecute,
+}: {
+  activeModule: ModuleSchemaDoc | undefined;
+  formRef: React.RefObject<FormEngineHandle<{
+    query: string;
+    variables: string;
+  }> | null>;
+  graphqlFields: FormFieldConfig<{ query: string; variables: string }>[];
+  initialTemplate: { query: string; variables: string };
+  responseState: { status: number; durationMs: number; body: string } | null;
+  copiedKey: string | null;
+  onCopy: (text: string, key: string) => void;
+  onExecute: (values: { query: string; variables: string }) => Promise<void>;
+}) {
+  return (
+    <div className="space-y-4 rounded-lg border border-border bg-background p-4">
+      <FormEngine<any, { query: string; variables: string }>
+        key={activeModule?.moduleId ?? "default"}
+        formRef={formRef}
+        view="plain"
+        density="compact"
+        columns={1}
+        syncWithUrl={false}
+        fields={graphqlFields}
+        defaultValues={initialTemplate}
+        onSubmit={async ({ data }) => onExecute(data)}
+        footer={() => null}
+      />
+
+      {responseState && (
+        <div className="space-y-2 border-t border-border pt-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                Response
+              </span>
+              <Badge
+                variant={
+                  responseState.status >= 200 && responseState.status < 300
+                    ? "secondary"
+                    : "destructive"
+                }
+                className="font-mono text-[10px]"
+              >
+                HTTP {responseState.status}
+              </Badge>
+              <span className="font-mono text-[11px] text-muted-foreground">
+                {responseState.durationMs}ms
+              </span>
+            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => onCopy(responseState.body, "gql-response")}
+              className="gap-1"
+            >
+              <AppIcon
+                icon={copiedKey === "gql-response" ? Check : Copy}
+                size="xs"
+                color="inherit"
+              />
+              <span>Copy</span>
+            </Button>
+          </div>
+          <div className="max-h-96 overflow-auto rounded-lg border border-border bg-surface-sunken p-3">
+            <HighlightedCode
+              code={responseState.body}
+              language="json"
+              className="whitespace-pre-wrap wrap-break-word"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const GRAPHQL_DOCS_QUERY = `query GraphQLDocs {
+  graphqlDocs {
+    moduleId
+    endpoint
+    sdl
+    queries {
+      name
+      type
+      description
+      permission
+      args {
+        name
+        type
+        description
+        defaultValue
+      }
+    }
+    mutations {
+      name
+      type
+      description
+      permission
+      args {
+        name
+        type
+        description
+        defaultValue
+      }
+    }
+    subscriptions {
+      name
+      type
+      description
+      permission
+      args {
+        name
+        type
+        description
+        defaultValue
+      }
+    }
+    types {
+      name
+      kind
+      description
+      enumValues
+      fields {
+        name
+        type
+        description
+        permission
+        args {
+          name
+          type
+          description
+          defaultValue
+        }
+      }
+    }
+  }
+}`;
+
+function useGraphqlExplorerState() {
   const [modules, setModules] = React.useState<ModuleSchemaDoc[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [selectedModuleId, setSelectedModuleId] = React.useState<string>("all");
@@ -165,67 +619,7 @@ export function GraphqlApiPage() {
     try {
       const data = await executeGraphQL<{ graphqlDocs: ModuleSchemaDoc[] }>(
         "system",
-        `query GraphQLDocs {
-          graphqlDocs {
-            moduleId
-            endpoint
-            sdl
-            queries {
-              name
-              type
-              description
-              permission
-              args {
-                name
-                type
-                description
-                defaultValue
-              }
-            }
-            mutations {
-              name
-              type
-              description
-              permission
-              args {
-                name
-                type
-                description
-                defaultValue
-              }
-            }
-            subscriptions {
-              name
-              type
-              description
-              permission
-              args {
-                name
-                type
-                description
-                defaultValue
-              }
-            }
-            types {
-              name
-              kind
-              description
-              enumValues
-              fields {
-                name
-                type
-                description
-                permission
-                args {
-                  name
-                  type
-                  description
-                  defaultValue
-                }
-              }
-            }
-          }
-        }`,
+        GRAPHQL_DOCS_QUERY,
       );
       const list = data.graphqlDocs ?? [];
       setModules(list);
@@ -357,7 +751,9 @@ export function GraphqlApiPage() {
         }),
       });
 
-      const raw = await res.text();
+      const raw = res.ok
+        ? await res.text()
+        : (await res.text()) || `HTTP ${res.status} ${res.statusText}`;
       let formatted = raw;
       try {
         formatted = JSON.stringify(JSON.parse(raw), null, 2);
@@ -445,6 +841,66 @@ export function GraphqlApiPage() {
     return items;
   }, [scopedModules, section, q]);
 
+  return {
+    modules,
+    loading,
+    selectedModuleId,
+    setSelectedModuleId,
+    setTargetModuleId,
+    section,
+    setSection,
+    search,
+    setSearch,
+    searchInputRef,
+    formRef,
+    responseState,
+    copiedKey,
+    executing,
+    showSdl,
+    setShowSdl,
+    loadSchemas,
+    activeModule,
+    initialTemplate,
+    handleLoadField,
+    graphqlFields,
+    handleExecute,
+    copyText,
+    sectionCounts,
+    visibleOperations,
+    visibleTypes,
+  };
+}
+
+export function GraphqlApiPage() {
+  const {
+    modules,
+    loading,
+    selectedModuleId,
+    setSelectedModuleId,
+    setTargetModuleId,
+    section,
+    setSection,
+    search,
+    setSearch,
+    searchInputRef,
+    formRef,
+    responseState,
+    copiedKey,
+    executing,
+    showSdl,
+    setShowSdl,
+    loadSchemas,
+    activeModule,
+    initialTemplate,
+    handleLoadField,
+    graphqlFields,
+    handleExecute,
+    copyText,
+    sectionCounts,
+    visibleOperations,
+    visibleTypes,
+  } = useGraphqlExplorerState();
+
   return (
     <WorkspacePageLayout
       title="GraphQL Explorer & Playground"
@@ -453,42 +909,12 @@ export function GraphqlApiPage() {
       sidePanelOpen={showSdl && Boolean(activeModule)}
       sidePanel={
         activeModule ? (
-          <DockedSidePanel>
-            <DockedSidePanelHeader onClose={() => void setShowSdl(false)}>
-              <DockedSidePanelTitle>
-                {activeModule.moduleId}.graphqls
-              </DockedSidePanelTitle>
-              <DockedSidePanelDescription>
-                Endpoint: POST {activeModule.endpoint}
-              </DockedSidePanelDescription>
-            </DockedSidePanelHeader>
-            <DockedSidePanelBody>
-              <div className="overflow-auto rounded-lg border border-border bg-surface-sunken p-3">
-                <HighlightedCode code={activeModule.sdl} language="graphql" />
-              </div>
-            </DockedSidePanelBody>
-            <DockedSidePanelFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => void setShowSdl(false)}
-              >
-                Close
-              </Button>
-              <Button
-                type="button"
-                onClick={() => copyText(activeModule.sdl, "graphql-sdl")}
-                className="gap-1.5"
-              >
-                <AppIcon
-                  icon={copiedKey === "graphql-sdl" ? Check : Copy}
-                  size="sm"
-                  color="inherit"
-                />
-                <span>Copy SDL</span>
-              </Button>
-            </DockedSidePanelFooter>
-          </DockedSidePanel>
+          <GraphqlSdlSidePanel
+            activeModule={activeModule}
+            copiedKey={copiedKey}
+            onCopy={copyText}
+            onClose={() => void setShowSdl(false)}
+          />
         ) : undefined
       }
       headerActions={
@@ -529,276 +955,39 @@ export function GraphqlApiPage() {
       }
       splitRatio="7-5"
       left={
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <AppIcon
-                icon={MagnifyingGlass}
-                size="sm"
-                color="muted"
-                className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2"
-              />
-              <Input
-                ref={searchInputRef}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search operations, types, permissions..."
-                className="h-8 pl-8 pr-9 text-xs"
-              />
-              <KbdShortcut
-                combo="/"
-                size="xs"
-                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2"
-              />
-            </div>
-            {modules.length > 0 && (
-              <Select
-                value={selectedModuleId}
-                onValueChange={(val) => {
-                  if (val) {
-                    setSelectedModuleId(val);
-                    if (val !== "all") {
-                      setTargetModuleId(val);
-                    }
-                  }
-                }}
-              >
-                <SelectTrigger className="h-8! data-[size=default]:h-8 w-full sm:w-36 shrink-0 font-mono">
-                  <SelectValue placeholder="Module" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all" className="font-mono">
-                    all
-                  </SelectItem>
-                  {modules.map((m) => (
-                    <SelectItem
-                      key={m.moduleId}
-                      value={m.moduleId}
-                      className="font-mono"
-                    >
-                      {m.moduleId}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          </div>
-
-          <Tabs
-            value={section}
-            onValueChange={(v) =>
-              setSection(
-                v as "queries" | "mutations" | "subscriptions" | "types",
-              )
+        <GraphqlOperationsCatalog
+          searchInputRef={searchInputRef}
+          search={search}
+          setSearch={setSearch}
+          modules={modules}
+          selectedModuleId={selectedModuleId}
+          onSelectModule={(val) => {
+            setSelectedModuleId(val);
+            if (val !== "all") {
+              setTargetModuleId(val);
             }
-          >
-            <TabsList className="justify-start max-w-full overflow-x-auto no-scrollbar">
-              <TabsTrigger value="queries">
-                Queries ({sectionCounts.queries})
-              </TabsTrigger>
-              <TabsTrigger value="mutations">
-                Mutations ({sectionCounts.mutations})
-              </TabsTrigger>
-              <TabsTrigger value="subscriptions">
-                Subs ({sectionCounts.subscriptions})
-              </TabsTrigger>
-              <TabsTrigger value="types">
-                Types ({sectionCounts.types})
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <div className="divide-y divide-border rounded-lg border border-border bg-background">
-            {loading && !activeModule ? (
-              <div className="p-6 text-center text-xs text-muted-foreground">
-                Loading GraphQL schemas...
-              </div>
-            ) : section !== "types" ? (
-              visibleOperations.length === 0 ? (
-                <div className="p-6 text-center text-xs text-muted-foreground">
-                  No {section} defined.
-                </div>
-              ) : (
-                visibleOperations.map(({ module: mod, field }) => {
-                  const opType =
-                    section === "queries"
-                      ? "query"
-                      : section === "mutations"
-                        ? "mutation"
-                        : "subscription";
-                  return (
-                    <div
-                      key={`${mod.moduleId}:${field.name}`}
-                      className="px-3 py-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          {selectedModuleId === "all" && (
-                            <Badge
-                              variant="secondary"
-                              className="mr-1.5 font-mono text-[10px]"
-                            >
-                              {mod.moduleId}
-                            </Badge>
-                          )}
-                          <code className="font-mono text-xs font-semibold text-foreground break-all">
-                            {field.name}
-                            {field.args && field.args.length > 0
-                              ? `(${field.args.map((a) => `${a.name}: ${a.type}`).join(", ")})`
-                              : ""}
-                          </code>
-                          <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
-                            : {field.type}
-                          </span>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => handleLoadField(mod, opType, field)}
-                        >
-                          Load
-                        </Button>
-                      </div>
-                      {field.description && (
-                        <p className="text-[11px] text-muted-foreground">
-                          {field.description}
-                        </p>
-                      )}
-                      {field.permission && (
-                        <div className="flex items-center gap-1 pt-0.5">
-                          <AppIcon
-                            icon={ShieldCheck}
-                            size="xs"
-                            color="primary"
-                          />
-                          <code className="font-mono text-[10px] text-muted-foreground">
-                            @requires(&quot;{field.permission}&quot;)
-                          </code>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )
-            ) : visibleTypes.length === 0 ? (
-              <div className="p-6 text-center text-xs text-muted-foreground">
-                No types found.
-              </div>
-            ) : (
-              visibleTypes.map(({ module: mod, type: t }) => (
-                <div
-                  key={`${mod.moduleId}:${t.name}`}
-                  className="space-y-1 px-3 py-2"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {selectedModuleId === "all" && (
-                        <Badge
-                          variant="secondary"
-                          className="font-mono text-[10px]"
-                        >
-                          {mod.moduleId}
-                        </Badge>
-                      )}
-                      <code className="font-mono text-xs font-semibold text-foreground">
-                        {t.name}
-                      </code>
-                    </div>
-                    <Badge variant="outline" className="font-mono text-[10px]">
-                      {t.kind}
-                    </Badge>
-                  </div>
-                  {t.fields && t.fields.length > 0 && (
-                    <div className="space-y-0.5 pl-2 border-l border-border">
-                      {t.fields.map((f) => (
-                        <div
-                          key={f.name}
-                          className="font-mono text-[11px] text-muted-foreground"
-                        >
-                          <span className="text-foreground">{f.name}</span>:{" "}
-                          {f.type}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {t.enumValues && t.enumValues.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {t.enumValues.map((ev) => (
-                        <code
-                          key={ev}
-                          className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-foreground"
-                        >
-                          {ev}
-                        </code>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </div>
+          }}
+          section={section}
+          setSection={setSection}
+          sectionCounts={sectionCounts}
+          loading={loading}
+          activeModule={activeModule}
+          visibleOperations={visibleOperations}
+          visibleTypes={visibleTypes}
+          onLoadField={handleLoadField}
+        />
       }
       right={
-        <div className="space-y-4 rounded-lg border border-border bg-background p-4">
-          <FormEngine<any, { query: string; variables: string }>
-            key={activeModule?.moduleId ?? "default"}
-            formRef={formRef}
-            view="plain"
-            density="compact"
-            columns={1}
-            syncWithUrl={false}
-            fields={graphqlFields}
-            defaultValues={initialTemplate}
-            onSubmit={async ({ data }) => handleExecute(data)}
-            footer={() => null}
-          />
-
-          {responseState && (
-            <div className="space-y-2 border-t border-border pt-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                    Response
-                  </span>
-                  <Badge
-                    variant={
-                      responseState.status >= 200 && responseState.status < 300
-                        ? "secondary"
-                        : "destructive"
-                    }
-                    className="font-mono text-[10px]"
-                  >
-                    HTTP {responseState.status}
-                  </Badge>
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {responseState.durationMs}ms
-                  </span>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => copyText(responseState.body, "gql-response")}
-                  className="gap-1"
-                >
-                  <AppIcon
-                    icon={copiedKey === "gql-response" ? Check : Copy}
-                    size="xs"
-                    color="inherit"
-                  />
-                  <span>Copy</span>
-                </Button>
-              </div>
-              <div className="max-h-96 overflow-auto rounded-lg border border-border bg-surface-sunken p-3">
-                <HighlightedCode
-                  code={responseState.body}
-                  language="json"
-                  className="whitespace-pre-wrap wrap-break-word"
-                />
-              </div>
-            </div>
-          )}
-        </div>
+        <GraphqlPlaygroundRightPanel
+          activeModule={activeModule}
+          formRef={formRef}
+          graphqlFields={graphqlFields}
+          initialTemplate={initialTemplate}
+          responseState={responseState}
+          copiedKey={copiedKey}
+          onCopy={copyText}
+          onExecute={handleExecute}
+        />
       }
     />
   );

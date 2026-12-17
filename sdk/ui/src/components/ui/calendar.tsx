@@ -9,7 +9,8 @@ import {
   type Locale,
 } from "react-day-picker"
 
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
+import { buttonVariants } from "@/components/ui/button-variants"
 import { CaretLeft as ChevronLeftIcon, CaretRight as ChevronRightIcon, CaretDown as ChevronDownIcon } from "@phosphor-icons/react"
 
 function Calendar({

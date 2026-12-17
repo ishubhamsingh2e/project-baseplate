@@ -11,7 +11,7 @@ import {
   UploadSimple as Upload,
   Check,
 } from "@phosphor-icons/react";
-import { toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast-api";
 import {
   formatBytes,
   uploadSelectedFile,

@@ -455,6 +455,65 @@ function FieldsetCardHeader<TFieldValues extends FieldValues>({
   );
 }
 
+function BareFieldsetBody<TFieldValues extends FieldValues = FieldValues>({
+  fieldset,
+  form,
+  orientation,
+  density = "relaxed",
+  isColumns2,
+  isCompact,
+  showRequiredIndicator,
+  className,
+}: {
+  fieldset: FormFieldset<TFieldValues>;
+  form: UseFormReturn<TFieldValues>;
+  orientation?: FormOrientation;
+  density?: FormDensity;
+  isColumns2: boolean;
+  isCompact: boolean;
+  showRequiredIndicator: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("font-sans space-y-4", className)}>
+      {(fieldset.title || fieldset.description) && (
+        <div className="space-y-1">
+          {fieldset.title && (
+            <h2 className="text-sm font-semibold text-foreground">
+              {fieldset.title}
+            </h2>
+          )}
+          {fieldset.description && (
+            <p className="text-xs text-muted-foreground">
+              {fieldset.description}
+            </p>
+          )}
+        </div>
+      )}
+      {fieldset.fields.length > 0 && (
+        <FieldGroup
+          className={cn(
+            isColumns2
+              ? "grid grid-cols-1 md:grid-cols-2 gap-4"
+              : "flex flex-col gap-5",
+          )}
+        >
+          {renderFieldsetRows({
+            items: fieldset.fields,
+            form,
+            orientation,
+            density,
+            isColumns2,
+            isCompact,
+            bare: true,
+            showRequiredIndicator,
+          })}
+        </FieldGroup>
+      )}
+    </div>
+  );
+}
+
 function FormFieldsetRendererInner<
   TFieldValues extends FieldValues = FieldValues,
 >({
@@ -478,42 +537,16 @@ function FormFieldsetRendererInner<
 
   if (bare) {
     return (
-      <div className={cn("font-sans space-y-4", className)}>
-        {(fieldset.title || fieldset.description) && (
-          <div className="space-y-1">
-            {fieldset.title && (
-              <h2 className="text-sm font-semibold text-foreground">
-                {fieldset.title}
-              </h2>
-            )}
-            {fieldset.description && (
-              <p className="text-xs text-muted-foreground">
-                {fieldset.description}
-              </p>
-            )}
-          </div>
-        )}
-        {fieldset.fields.length > 0 && (
-          <FieldGroup
-            className={cn(
-              isColumns2
-                ? "grid grid-cols-1 md:grid-cols-2 gap-4"
-                : "flex flex-col gap-5",
-            )}
-          >
-            {renderFieldsetRows({
-              items: fieldset.fields,
-              form,
-              orientation,
-              density,
-              isColumns2,
-              isCompact,
-              bare: true,
-              showRequiredIndicator,
-            })}
-          </FieldGroup>
-        )}
-      </div>
+      <BareFieldsetBody
+        fieldset={fieldset}
+        form={form}
+        orientation={orientation}
+        density={density}
+        isColumns2={isColumns2}
+        isCompact={isCompact}
+        showRequiredIndicator={showRequiredIndicator}
+        className={className}
+      />
     );
   }
 

@@ -27,7 +27,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { Skeleton } from "@/components/ui/skeleton";
-import { toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast-api";
 import { cn } from "@/lib/utils";
 
 export interface EntityPageTableProps {

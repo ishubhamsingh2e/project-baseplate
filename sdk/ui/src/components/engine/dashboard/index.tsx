@@ -192,15 +192,13 @@ export function KpiCard({
   colSpan?: 3 | 4 | 6;
   onDrillDown?: () => void;
 }) {
-  return (
-    <div
-      className={cn(
-        "col-span-1 sm:col-span-3 rounded-lg border border-border bg-card p-4 transition-colors",
-        onDrillDown && "cursor-pointer hover:border-foreground/30",
-        SPAN_CLASS[colSpan] ?? "lg:col-span-3",
-      )}
-      onClick={onDrillDown}
-    >
+  const baseClass = cn(
+    "col-span-1 sm:col-span-3 rounded-lg border border-border bg-card p-4 transition-colors",
+    SPAN_CLASS[colSpan] ?? "lg:col-span-3",
+  );
+
+  const content = (
+    <>
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-medium text-muted-foreground">
           {label}
@@ -226,6 +224,20 @@ export function KpiCard({
         {value}
       </div>
       {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
-    </div>
+    </>
   );
+
+  if (onDrillDown) {
+    return (
+      <button
+        type="button"
+        onClick={onDrillDown}
+        className={cn(baseClass, "text-left cursor-pointer hover:border-foreground/30")}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return <div className={baseClass}>{content}</div>;
 }

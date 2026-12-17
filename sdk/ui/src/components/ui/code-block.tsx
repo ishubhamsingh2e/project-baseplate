@@ -168,12 +168,21 @@ function CodeBlockContent({
         className="grid min-h-lh min-w-max content-start in-data-numbered:grid-cols-[auto_1fr] in-data-wrap:min-w-0"
       >
         {lineNumbers && typeof children === "string"
-          ? children
-              .replace(/\n$/, "")
-              .split("\n")
-              .map((line, index) => (
-                <CodeBlockLine key={index}>{line}</CodeBlockLine>
-              ))
+          ? (() => {
+              const counts = new Map<string, number>();
+              return children
+                .replace(/\n$/, "")
+                .split("\n")
+                .map((line) => {
+                  const n = (counts.get(line) ?? 0) + 1;
+                  counts.set(line, n);
+                  return (
+                    <CodeBlockLine key={`${line}\u0000${n}`}>
+                      {line}
+                    </CodeBlockLine>
+                  );
+                });
+            })()
           : children}
       </code>
     </pre>

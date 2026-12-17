@@ -6,15 +6,7 @@ import {
   type StickyActionBarProps,
 } from "@/components/engine/action-bar";
 import { cn } from "@/lib/utils";
-
-export interface WorkspaceSidePanelSlotContextValue {
-  hostEl: HTMLElement | null;
-  setOpen: (open: boolean, options?: { animate?: boolean }) => void;
-  setWidthClass: (widthClass: string) => void;
-}
-
-export const WorkspaceSidePanelSlotContext =
-  React.createContext<WorkspaceSidePanelSlotContextValue | null>(null);
+import { WorkspaceSidePanelSlotContext } from "./workspace-side-panel-context";
 
 export type WorkspaceSplitRatio = "5-7" | "6-6" | "7-5" | "8-4";
 
@@ -75,6 +67,70 @@ const MAX_WIDTH_CLASSES: Record<
   "5xl": "max-w-5xl",
 };
 
+function WorkspaceBodyContent({
+  left,
+  right,
+  splitRatio,
+  children,
+  asideStickyClass,
+}: {
+  left?: React.ReactNode;
+  right?: React.ReactNode;
+  splitRatio: WorkspaceSplitRatio;
+  children?: React.ReactNode;
+  asideStickyClass: string;
+}) {
+  const split = SPLIT_GRID_CLASSES[splitRatio];
+  if (left === undefined && right === undefined) {
+    return <>{children}</>;
+  }
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+      <div className={cn("min-w-0 space-y-4", split.left)}>{left}</div>
+      <aside className={cn("min-w-0 space-y-4", asideStickyClass, split.right)}>
+        {right}
+      </aside>
+    </div>
+  );
+}
+
+function WorkspaceSidePanelRenderer({
+  sidePanel,
+  sidePanelOpen,
+  sidePanelWidthClass,
+  slotHostEl,
+  useExternalSlot,
+}: {
+  sidePanel: React.ReactNode;
+  sidePanelOpen: boolean;
+  sidePanelWidthClass: string;
+  slotHostEl: HTMLElement | null | undefined;
+  useExternalSlot: boolean;
+}) {
+  if (sidePanel === undefined) return null;
+  if (useExternalSlot) {
+    return slotHostEl ? createPortal(sidePanel, slotHostEl) : null;
+  }
+  return (
+    <aside
+      aria-hidden={!sidePanelOpen}
+      className={cn(
+        "shrink-0 overflow-hidden bg-background will-change-[width,opacity] lg:transition-[width,opacity] lg:duration-(--motion-duration-medium3) lg:ease-(--motion-easing-emphasized-decelerate) motion-reduce:transition-none",
+        sidePanelOpen
+          ? cn(
+              "fixed inset-0 z-40 h-dvh max-sm:w-full! pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:inset-y-0 sm:right-0 sm:left-auto sm:border-l sm:shadow-2xl lg:static lg:inset-auto lg:z-auto lg:h-full lg:pt-0 lg:pb-0 lg:border-l lg:border-border lg:shadow-none lg:opacity-100",
+              sidePanelWidthClass,
+            )
+          : "hidden lg:block lg:w-0 lg:border-l-0 lg:opacity-0 lg:pointer-events-none lg:duration-(--motion-duration-medium1) lg:ease-(--motion-easing-emphasized-accelerate)",
+      )}
+    >
+      <div className={cn("h-full max-sm:w-full!", sidePanelWidthClass)}>
+        {sidePanel}
+      </div>
+    </aside>
+  );
+}
+
 /**
  * Reusable Settings-style workspace layout with a pinned `StickyActionBar`,
  * optional sub-toolbar strip, and a `bg-muted/40` scrollable content canvas
@@ -100,7 +156,6 @@ export function WorkspacePageLayout({
   className,
   contentClassName,
 }: WorkspacePageLayoutProps) {
-  const split = SPLIT_GRID_CLASSES[splitRatio];
   const sidePanelSlot = React.useContext(WorkspaceSidePanelSlotContext);
   const useExternalSlot = Boolean(sidePanelSlot);
   const isFirstSidePanelSyncRef = React.useRef(true);
@@ -153,51 +208,25 @@ export function WorkspacePageLayout({
             {toolbar && <div className="mt-4">{toolbar}</div>}
 
             <div className={toolbar ? "mt-4" : "mt-6"}>
-              {left !== undefined || right !== undefined ? (
-                <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-                  <div className={cn("min-w-0 space-y-4", split.left)}>
-                    {left}
-                  </div>
-                  <aside
-                    className={cn(
-                      "min-w-0 space-y-4 lg:sticky lg:top-4",
-                      split.right,
-                    )}
-                  >
-                    {right}
-                  </aside>
-                </div>
-              ) : (
-                children
-              )}
+              <WorkspaceBodyContent
+                left={left}
+                right={right}
+                splitRatio={splitRatio}
+                asideStickyClass="lg:sticky lg:top-4"
+              >
+                {children}
+              </WorkspaceBodyContent>
             </div>
           </div>
         </div>
 
-        {useExternalSlot
-          ? sidePanel !== undefined &&
-            sidePanelSlot?.hostEl &&
-            createPortal(sidePanel, sidePanelSlot.hostEl)
-          : sidePanel !== undefined && (
-              <aside
-                aria-hidden={!sidePanelOpen}
-                className={cn(
-                  "shrink-0 overflow-hidden bg-background will-change-[width,opacity] lg:transition-[width,opacity] lg:duration-(--motion-duration-medium3) lg:ease-(--motion-easing-emphasized-decelerate) motion-reduce:transition-none",
-                  sidePanelOpen
-                    ? cn(
-                        "fixed inset-0 z-40 h-dvh max-sm:w-full! pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:inset-y-0 sm:right-0 sm:left-auto sm:border-l sm:shadow-2xl lg:static lg:inset-auto lg:z-auto lg:h-full lg:pt-0 lg:pb-0 lg:border-l lg:border-border lg:shadow-none lg:opacity-100",
-                        sidePanelWidthClass,
-                      )
-                    : "hidden lg:block lg:w-0 lg:border-l-0 lg:opacity-0 lg:pointer-events-none lg:duration-(--motion-duration-medium1) lg:ease-(--motion-easing-emphasized-accelerate)",
-                )}
-              >
-                <div
-                  className={cn("h-full max-sm:w-full!", sidePanelWidthClass)}
-                >
-                  {sidePanel}
-                </div>
-              </aside>
-            )}
+        <WorkspaceSidePanelRenderer
+          sidePanel={sidePanel}
+          sidePanelOpen={sidePanelOpen}
+          sidePanelWidthClass={sidePanelWidthClass}
+          slotHostEl={sidePanelSlot?.hostEl}
+          useExternalSlot={useExternalSlot}
+        />
       </div>
     );
   }
@@ -235,21 +264,14 @@ export function WorkspacePageLayout({
             contentClassName,
           )}
         >
-          {left !== undefined || right !== undefined ? (
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
-              <div className={cn("min-w-0 space-y-4", split.left)}>{left}</div>
-              <aside
-                className={cn(
-                  "min-w-0 space-y-4 self-start lg:sticky lg:top-4",
-                  split.right,
-                )}
-              >
-                {right}
-              </aside>
-            </div>
-          ) : (
-            children
-          )}
+          <WorkspaceBodyContent
+            left={left}
+            right={right}
+            splitRatio={splitRatio}
+            asideStickyClass="self-start lg:sticky lg:top-4"
+          >
+            {children}
+          </WorkspaceBodyContent>
         </div>
       </div>
     </div>

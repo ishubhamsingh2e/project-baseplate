@@ -29,7 +29,9 @@ export function useNotifications(
 ) {
   const qc = useQueryClient();
   const onNotificationRef = React.useRef(options?.onNotification);
-  onNotificationRef.current = options?.onNotification;
+  React.useEffect(() => {
+    onNotificationRef.current = options?.onNotification;
+  }, [options?.onNotification]);
 
   const listQuery = useQuery({
     queryKey: ["system", "myNotifications", filter],

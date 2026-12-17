@@ -12,14 +12,19 @@ export function useLiveStream(
   enabled = true,
 ) {
   const callbackRef = React.useRef(onEvent);
-  callbackRef.current = onEvent;
+  React.useEffect(() => {
+    callbackRef.current = onEvent;
+  }, [onEvent]);
+
+  const eventNamesKey = eventNames.join(",");
 
   React.useEffect(() => {
     if (!enabled || typeof window === "undefined" || !("EventSource" in window)) {
       return;
     }
     const es = new EventSource(url, { withCredentials: true });
-    const listeners = eventNames.map((name) => {
+    const names = eventNamesKey ? eventNamesKey.split(",") : [];
+    const listeners = names.map((name) => {
       const handler = (ev: Event) => {
         const msg = ev as MessageEvent<string>;
         try {
@@ -38,7 +43,7 @@ export function useLiveStream(
       }
       es.close();
     };
-  }, [url, enabled, eventNames.join(",")]);
+  }, [url, enabled, eventNamesKey]);
 }
 
 /**

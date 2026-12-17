@@ -1,4 +1,4 @@
-import { toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast-api";
 import { useEntityPage } from "./entity-page-context";
 import { useShortcut } from "@/hooks/use-shortcut";
 import { Button } from "@/components/ui/button";

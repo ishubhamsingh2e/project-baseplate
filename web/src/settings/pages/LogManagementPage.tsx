@@ -1,5 +1,5 @@
 import * as React from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Button,
   Select,
@@ -440,6 +440,7 @@ const FIELDSETS: FormFieldset<LoggingFormValues>[] = [
 ];
 
 export function LogManagementPage() {
+  const qc = useQueryClient();
   const maintenanceMutation = useMutation({
     mutationFn: () =>
       systemGraphQL<{ triggerLogMaintenance: LogMaintenanceSummary }>(
@@ -453,6 +454,8 @@ export function LogManagementPage() {
         }`,
       ),
     onSuccess: (res) => {
+      void qc.invalidateQueries({ queryKey: ["system", "logs"] });
+      void qc.invalidateQueries({ queryKey: ["settings-logging"] });
       const s = res.triggerLogMaintenance;
       toast.success("Log maintenance completed", {
         description: `Compressed ${s.compressed}, stashed ${s.stashed}, purged ${s.purgedDb} DB / ${s.purgedCold} cold.`,

@@ -28,12 +28,13 @@ export function PreviewGrid({
   onLoadMore: externalOnLoadMore,
   error,
 }: PreviewGridProps) {
-  const [visibleCount, setVisibleCount] = React.useState(BATCH_SIZE);
+  const [pagination, setPagination] = React.useState<{
+    headers: string[] | undefined;
+    visibleCount: number;
+  }>({ headers: data?.headers, visibleCount: BATCH_SIZE });
+  const visibleCount =
+    pagination.headers === data?.headers ? pagination.visibleCount : BATCH_SIZE;
   const [search, setSearch] = React.useState("");
-
-  React.useEffect(() => {
-    setVisibleCount(BATCH_SIZE);
-  }, [data?.headers]);
 
   React.useEffect(() => {
     if (error) {
@@ -116,9 +117,14 @@ export function PreviewGrid({
     if (externalOnLoadMore) {
       externalOnLoadMore();
     } else {
-      setVisibleCount((prev) =>
-        Math.min(filteredRows.length, prev + BATCH_SIZE),
-      );
+      setPagination((prev) => {
+        const current =
+          prev.headers === data?.headers ? prev.visibleCount : BATCH_SIZE;
+        return {
+          headers: data?.headers,
+          visibleCount: Math.min(filteredRows.length, current + BATCH_SIZE),
+        };
+      });
     }
   };
 
@@ -137,7 +143,7 @@ export function PreviewGrid({
       searchValue={search}
       onSearchChange={(q) => {
         setSearch(q);
-        setVisibleCount(BATCH_SIZE);
+        setPagination({ headers: data?.headers, visibleCount: BATCH_SIZE });
       }}
       searchPlaceholder="Filter preview rows..."
       emptyTitle="Query returned 0 rows."

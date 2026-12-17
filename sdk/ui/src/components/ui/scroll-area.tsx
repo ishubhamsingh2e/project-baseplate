@@ -36,6 +36,94 @@ export interface ScrollAreaProps
   scrollBarClassName?: string
 }
 
+function getViewportDirectionClasses(
+  orientation: ScrollAreaProps["orientation"],
+  viewportClassName?: string,
+  isTouch?: boolean,
+) {
+  if (isTouch) {
+    return cn(
+      "size-full",
+      orientation === "horizontal"
+        ? "overflow-x-auto !overflow-y-hidden"
+        : orientation === "vertical"
+          ? "overflow-y-auto !overflow-x-hidden"
+          : "overflow-auto",
+      viewportClassName,
+    );
+  }
+  return cn(
+    "focus-ring size-full rounded-[inherit]",
+    orientation === "horizontal" && "!overflow-y-hidden",
+    orientation === "vertical" && "!overflow-x-hidden",
+    viewportClassName,
+  );
+}
+
+function getViewportOverflowStyle(
+  orientation: ScrollAreaProps["orientation"],
+  viewportStyle?: React.CSSProperties,
+): React.CSSProperties {
+  return {
+    ...(orientation === "horizontal" ? { overflowY: "hidden" } : undefined),
+    ...(orientation === "vertical" ? { overflowX: "hidden" } : undefined),
+    ...viewportStyle,
+  };
+}
+
+function TouchScrollArea({
+  forwardedRef,
+  viewportRef,
+  className,
+  style,
+  orientation,
+  viewportStyle,
+  viewportClassName,
+  maskHeight,
+  showMask,
+  maskClassName,
+  children,
+  props,
+}: {
+  forwardedRef: React.ForwardedRef<HTMLDivElement>;
+  viewportRef: React.RefObject<HTMLDivElement | null>;
+  className?: React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>["className"];
+  style?: React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.Root>["style"];
+  orientation: ScrollAreaProps["orientation"];
+  viewportStyle?: React.CSSProperties;
+  viewportClassName?: string;
+  maskHeight: number;
+  showMask: Mask;
+  maskClassName?: string;
+  children: React.ReactNode;
+  props: React.HTMLAttributes<HTMLDivElement>;
+}) {
+  const divStyle = typeof style === "function" ? undefined : style;
+  const divClassName = typeof className === "function" ? undefined : className;
+  return (
+    <div
+      ref={forwardedRef}
+      {...props}
+      style={divStyle}
+      role="group"
+      data-slot="scroll-area"
+      aria-roledescription="scroll area"
+      className={cn("relative overflow-hidden", divClassName)}
+    >
+      <div
+        ref={viewportRef}
+        style={getViewportOverflowStyle(orientation, viewportStyle)}
+        className={getViewportDirectionClasses(orientation, viewportClassName, true)}
+      >
+        {children}
+      </div>
+      {maskHeight > 0 && (
+        <ScrollMask showMask={showMask} className={maskClassName} maskHeight={maskHeight} />
+      )}
+    </div>
+  );
+}
+
 const ScrollArea = React.forwardRef<
   React.ComponentRef<typeof ScrollAreaPrimitive.Root>,
   ScrollAreaProps
@@ -101,7 +189,6 @@ const ScrollArea = React.forwardRef<
       element.addEventListener("scroll", checkScrollability, { signal })
       window.addEventListener("resize", checkScrollability, { signal })
 
-      // Run an initial check whenever dependencies change (including pointer mode)
       checkScrollability()
 
       return () => {
@@ -110,49 +197,33 @@ const ScrollArea = React.forwardRef<
       }
     }, [checkScrollability, isTouch])
 
+    const contextValue = React.useMemo(
+      () => ({ isTouch, type }),
+      [isTouch, type],
+    )
+
     const { style, ...touchProps } = props
-    const divStyle = typeof style === "function" ? undefined : style
+    const showVertical = orientation === "vertical" || orientation === "both"
+    const showHorizontal = orientation === "horizontal" || orientation === "both"
 
     return (
-      <ScrollAreaContext.Provider value={{ isTouch, type }}>
+      <ScrollAreaContext.Provider value={contextValue}>
         {isTouch ? (
-          <div
-            ref={ref as React.ForwardedRef<HTMLDivElement>}
-            {...touchProps}
-            style={divStyle}
-            role="group"
-            data-slot="scroll-area"
-            aria-roledescription="scroll area"
-            className={cn("relative overflow-hidden", className)}
+          <TouchScrollArea
+            forwardedRef={ref as React.ForwardedRef<HTMLDivElement>}
+            viewportRef={viewportRef}
+            className={className}
+            style={style}
+            orientation={orientation}
+            viewportStyle={viewportStyle}
+            viewportClassName={viewportClassName}
+            maskHeight={maskHeight}
+            showMask={showMask}
+            maskClassName={maskClassName}
+            props={touchProps}
           >
-            <div
-              ref={viewportRef}
-              style={{
-                ...(orientation === "horizontal" ? { overflowY: "hidden" } : undefined),
-                ...(orientation === "vertical" ? { overflowX: "hidden" } : undefined),
-                ...viewportStyle,
-              }}
-              className={cn(
-                "size-full",
-                orientation === "horizontal"
-                  ? "overflow-x-auto !overflow-y-hidden"
-                  : orientation === "vertical"
-                    ? "overflow-y-auto !overflow-x-hidden"
-                    : "overflow-auto",
-                viewportClassName
-              )}
-              tabIndex={0}
-            >
-              {children}
-            </div>
-            {maskHeight > 0 && (
-              <ScrollMask
-                showMask={showMask}
-                className={maskClassName}
-                maskHeight={maskHeight}
-              />
-            )}
-          </div>
+            {children}
+          </TouchScrollArea>
         ) : (
           <ScrollAreaPrimitive.Root
             ref={ref}
@@ -163,24 +234,15 @@ const ScrollArea = React.forwardRef<
             <ScrollAreaPrimitive.Viewport
               ref={viewportRef}
               data-slot="scroll-area-viewport"
-              style={{
-                ...(orientation === "horizontal" ? { overflowY: "hidden" } : undefined),
-                ...(orientation === "vertical" ? { overflowX: "hidden" } : undefined),
-                ...viewportStyle,
-              }}
-              className={cn(
-                "focus-ring size-full rounded-[inherit]",
-                orientation === "horizontal" && "!overflow-y-hidden",
-                orientation === "vertical" && "!overflow-x-hidden",
-                viewportClassName
-              )}
+              style={getViewportOverflowStyle(orientation, viewportStyle)}
+              className={getViewportDirectionClasses(orientation, viewportClassName)}
             >
               {children}
             </ScrollAreaPrimitive.Viewport>
-            {(orientation === "vertical" || orientation === "both") && (
+            {showVertical && (
               <ScrollBar orientation="vertical" className={scrollBarClassName} />
             )}
-            {(orientation === "horizontal" || orientation === "both") && (
+            {showHorizontal && (
               <ScrollBar orientation="horizontal" className={scrollBarClassName} />
             )}
             {orientation === "both" && <ScrollAreaPrimitive.Corner />}

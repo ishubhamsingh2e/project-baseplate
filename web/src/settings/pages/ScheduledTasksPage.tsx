@@ -242,7 +242,264 @@ function ScheduleFieldInput({
   );
 }
 
-export function ScheduledTasksPage() {
+function buildScheduledTaskColumns({
+  canManage,
+  isTogglePending,
+  isRunPending,
+  onToggle,
+  onRunNow,
+  onDelete,
+}: {
+  canManage: boolean;
+  isTogglePending: boolean;
+  isRunPending: boolean;
+  onToggle: (id: string, enabled: boolean) => void;
+  onRunNow: (id: string) => void;
+  onDelete: (id: string) => void;
+}): ColumnDef<ScheduledTask>[] {
+  return [
+    {
+      accessorKey: "enabled",
+      header: "Enabled",
+      size: 64,
+      meta: { className: "w-px" },
+      cell: ({ row }) => (
+        <div
+          className="flex items-center justify-start"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Switch
+            checked={row.original.enabled}
+            disabled={!canManage || isTogglePending}
+            aria-label={`Toggle ${row.original.name}`}
+            onCheckedChange={(checked) => onToggle(row.original.id, checked)}
+          />
+        </div>
+      ),
+    },
+    {
+      accessorKey: "name",
+      header: "Task",
+      cell: ({ row }) => (
+        <div className="flex flex-col">
+          <span className="font-medium text-foreground">
+            {row.original.name}
+          </span>
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {row.original.id}
+          </span>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "taskKind",
+      header: "Kind",
+      cell: ({ row }) => (
+        <Badge variant="outline" className="font-mono text-[11px]">
+          {row.original.taskKind}
+        </Badge>
+      ),
+    },
+    {
+      accessorKey: "schedule",
+      header: "Schedule",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-foreground">
+          {row.original.schedule}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "osStatus",
+      header: "OS Timer",
+      cell: ({ row }) => {
+        const os = row.original.osStatus;
+        return (
+          <Badge variant="outline" className="gap-1.5 text-[11px] font-mono">
+            <span
+              className={cn(
+                "size-1.5 rounded-full",
+                os.active
+                  ? "bg-emerald-500"
+                  : os.installed
+                    ? "bg-amber-500"
+                    : "bg-muted-foreground/50",
+              )}
+            />
+            <span>
+              {os.backend}: {os.active ? "active" : os.detail}
+            </span>
+          </Badge>
+        );
+      },
+    },
+    {
+      accessorKey: "lastStatus",
+      header: "Last Run",
+      cell: ({ row }) =>
+        row.original.lastStatus ? (
+          <Badge
+            variant={
+              row.original.lastStatus === "failed" ? "destructive" : "secondary"
+            }
+            className="text-[11px]"
+          >
+            {row.original.lastStatus}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    ...(canManage
+      ? [
+          {
+            id: "actions",
+            header: "",
+            cell: ({ row }: { row: { original: ScheduledTask } }) => (
+              <div
+                className="flex items-center justify-end gap-1"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  title="Run Now"
+                  disabled={isRunPending}
+                  onClick={() => onRunNow(row.original.id)}
+                >
+                  <AppIcon icon={Play} size="sm" color="primary" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  title="Delete Task"
+                  onClick={() => onDelete(row.original.id)}
+                >
+                  <AppIcon icon={Trash} size="sm" color="danger" />
+                </Button>
+              </div>
+            ),
+          } satisfies ColumnDef<ScheduledTask>,
+        ]
+      : []),
+  ];
+}
+
+function validateScheduledTaskValues(
+  values: TaskFormValues,
+  form: FormEngineHandle<TaskFormValues>["form"] | undefined,
+): { valid: boolean; id: string; name: string; schedule: string } {
+  const id = values.id.trim();
+  const name = values.name.trim();
+  const schedule = values.schedule.trim();
+  let valid = true;
+
+  if (!id) {
+    form?.setError("id", { message: "Task ID is required" });
+    valid = false;
+  } else if (!/^[a-z][a-z0-9_-]{1,48}$/.test(id)) {
+    form?.setError("id", {
+      message:
+        "Must start with a lowercase letter and be 2-49 chars of a-z, 0-9, _, or -",
+    });
+    valid = false;
+  }
+
+  if (!name) {
+    form?.setError("name", { message: "Display Name is required" });
+    valid = false;
+  } else if (name.length < 2) {
+    form?.setError("name", {
+      message: "Display Name must be at least 2 characters",
+    });
+    valid = false;
+  }
+
+  if (!values.taskKind) {
+    form?.setError("taskKind", { message: "Task Kind is required" });
+    valid = false;
+  }
+
+  if (!schedule) {
+    form?.setError("schedule", { message: "Schedule is required" });
+    valid = false;
+  }
+
+  return { valid, id, name, schedule };
+}
+
+function ScheduledTaskSidePanel({
+  editing,
+  isNew,
+  canManage,
+  taskFormRef,
+  fields,
+  isSaving,
+  onClose,
+  onSubmit,
+}: {
+  editing: TaskFormValues | null;
+  isNew: boolean;
+  canManage: boolean;
+  taskFormRef: React.RefObject<FormEngineHandle<TaskFormValues> | null>;
+  fields: FormFieldConfig<TaskFormValues>[];
+  isSaving: boolean;
+  onClose: () => void;
+  onSubmit: (values: TaskFormValues) => Promise<void>;
+}) {
+  return (
+    <DockedSidePanel>
+      <DockedSidePanelHeader onClose={onClose}>
+        <DockedSidePanelTitle>
+          {isNew ? "Add Scheduled Task" : (editing?.name ?? "Edit Task")}
+        </DockedSidePanelTitle>
+        <DockedSidePanelDescription>
+          Syncs a native OS timer executing dist/pluginctl ops run
+        </DockedSidePanelDescription>
+      </DockedSidePanelHeader>
+      <DockedSidePanelBody className="p-4">
+        {editing && (
+          <FormEngine<any, TaskFormValues>
+            key={editing.id || "new-task"}
+            formRef={taskFormRef}
+            fields={fields}
+            defaultValues={editing}
+            view="plain"
+            orientation="vertical"
+            density="compact"
+            syncWithUrl={false}
+            onSubmit={async ({ data: values }) => onSubmit(values)}
+            footer={({ isSubmitting }) =>
+              canManage ? (
+                <div className="flex justify-end gap-2 pt-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={onClose}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={isSubmitting || isSaving}
+                  >
+                    {isSaving ? "Syncing..." : "Save & Sync"}
+                  </Button>
+                </div>
+              ) : null
+            }
+          />
+        )}
+      </DockedSidePanelBody>
+    </DockedSidePanel>
+  );
+}
+
+function useScheduledTasksController() {
   const canManage = useCan("platform.scheduler.manage");
   const queryClient = useQueryClient();
   const [editing, setEditing] = React.useState<TaskFormValues | null>(null);
@@ -378,204 +635,108 @@ export function ScheduledTasksPage() {
     },
   });
 
-  const taskColumns: ColumnDef<ScheduledTask>[] = [
-    {
-      accessorKey: "enabled",
-      header: "Enabled",
-      size: 64,
-      meta: { className: "w-px" },
-      cell: ({ row }) => (
-        <div
-          className="flex items-center justify-start"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <Switch
-            checked={row.original.enabled}
-            disabled={!canManage || toggleMutation.isPending}
-            aria-label={`Toggle ${row.original.name}`}
-            onCheckedChange={(checked) =>
-              toggleMutation.mutate({
-                id: row.original.id,
-                enabled: checked,
-              })
-            }
-          />
-        </div>
-      ),
-    },
-    {
-      accessorKey: "name",
-      header: "Task",
-      cell: ({ row }) => (
-        <div className="flex flex-col">
-          <span className="font-medium text-foreground">
-            {row.original.name}
-          </span>
-          <span className="font-mono text-[11px] text-muted-foreground">
-            {row.original.id}
-          </span>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "taskKind",
-      header: "Kind",
-      cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono text-[11px]">
-          {row.original.taskKind}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "schedule",
-      header: "Schedule",
-      cell: ({ row }) => (
-        <span className="font-mono text-xs text-foreground">
-          {row.original.schedule}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "osStatus",
-      header: "OS Timer",
-      cell: ({ row }) => {
-        const os = row.original.osStatus;
-        return (
-          <Badge variant="outline" className="gap-1.5 text-[11px] font-mono">
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                os.active
-                  ? "bg-emerald-500"
-                  : os.installed
-                    ? "bg-amber-500"
-                    : "bg-muted-foreground/50",
-              )}
-            />
-            <span>
-              {os.backend}: {os.active ? "active" : os.detail}
-            </span>
-          </Badge>
-        );
+  const fields = React.useMemo<FormFieldConfig<TaskFormValues>[]>(
+    () => [
+      {
+        name: "id",
+        label: "Task ID",
+        type: "text",
+        disabled: !isNew,
+        required: true,
+        placeholder: "nightly-db-backup",
+        description:
+          "Lowercase identifier (2–49 chars: a-z, 0-9, _, -) used for native OS unit/plist names.",
       },
-    },
-    {
-      accessorKey: "lastStatus",
-      header: "Last Run",
-      cell: ({ row }) =>
-        row.original.lastStatus ? (
-          <Badge
-            variant={
-              row.original.lastStatus === "failed" ? "destructive" : "secondary"
-            }
-            className="text-[11px]"
-          >
-            {row.original.lastStatus}
-          </Badge>
-        ) : (
-          <span className="text-muted-foreground">—</span>
+      {
+        name: "name",
+        label: "Display Name",
+        type: "text",
+        required: true,
+        placeholder: "Nightly Database Backup",
+      },
+      {
+        name: "taskKind",
+        label: "Task Kind",
+        type: "select",
+        required: true,
+        options: TASK_KIND_OPTIONS,
+      },
+      {
+        name: "schedule",
+        label: "Schedule",
+        type: "custom",
+        required: true,
+        render: ({ value, onChange }) => (
+          <ScheduleFieldInput
+            value={typeof value === "string" ? value : "0 0 * * *"}
+            onChange={onChange}
+            disabled={!canManage}
+          />
         ),
-    },
-    ...(canManage
-      ? [
-          {
-            id: "actions",
-            header: "",
-            cell: ({ row }: { row: { original: ScheduledTask } }) => (
-              <div
-                className="flex items-center justify-end gap-1"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  title="Run Now"
-                  disabled={runNowMutation.isPending}
-                  onClick={() => runNowMutation.mutate(row.original.id)}
-                >
-                  <AppIcon icon={Play} size="sm" color="primary" />
-                </Button>
-                <Button
-                  type="button"
-                  size="icon-xs"
-                  variant="ghost"
-                  title="Delete Task"
-                  onClick={() => deleteMutation.mutate(row.original.id)}
-                >
-                  <AppIcon icon={Trash} size="sm" color="danger" />
-                </Button>
-              </div>
-            ),
-          } satisfies ColumnDef<ScheduledTask>,
-        ]
-      : []),
-  ];
+      },
+      {
+        name: "enabled",
+        label: "Enabled in OS Scheduler",
+        type: "switch",
+      },
+    ],
+    [canManage, isNew],
+  );
 
-  const fields: FormFieldConfig<TaskFormValues>[] = [
-    {
-      name: "id",
-      label: "Task ID",
-      type: "text",
-      disabled: !isNew,
-      required: true,
-      placeholder: "nightly-db-backup",
-      description:
-        "Lowercase identifier (2–49 chars: a-z, 0-9, _, -) used for native OS unit/plist names.",
-    },
-    {
-      name: "name",
-      label: "Display Name",
-      type: "text",
-      required: true,
-      placeholder: "Nightly Database Backup",
-    },
-    {
-      name: "taskKind",
-      label: "Task Kind",
-      type: "select",
-      required: true,
-      options: TASK_KIND_OPTIONS,
-    },
-    {
-      name: "schedule",
-      label: "Schedule",
-      type: "custom",
-      required: true,
-      render: ({ value, onChange }) => (
-        <ScheduleFieldInput
-          value={typeof value === "string" ? value : "0 0 * * *"}
-          onChange={onChange}
-          disabled={!canManage}
-        />
-      ),
-    },
-    {
-      name: "enabled",
-      label: "Enabled in OS Scheduler",
-      type: "switch",
-    },
-  ];
+  const closePanel = () => {
+    setEditing(null);
+    setIsNew(false);
+  };
+
+  return {
+    canManage,
+    editing,
+    setEditing,
+    isNew,
+    setIsNew,
+    taskFormRef,
+    tasksQuery,
+    upsertMutation,
+    toggleMutation,
+    deleteMutation,
+    runNowMutation,
+    fields,
+    closePanel,
+  };
+}
+
+export function ScheduledTasksPage() {
+  const c = useScheduledTasksController();
+  const taskColumns = buildScheduledTaskColumns({
+    canManage: c.canManage,
+    isTogglePending: c.toggleMutation.isPending,
+    isRunPending: c.runNowMutation.isPending,
+    onToggle: (id, enabled) => c.toggleMutation.mutate({ id, enabled }),
+    onRunNow: (id) => c.runNowMutation.mutate(id),
+    onDelete: (id) => c.deleteMutation.mutate(id),
+  });
 
   return (
     <SettingsTablePage<ScheduledTask>
       title="Scheduled Tasks"
       description="Native OS timers (launchd / systemd) independent of the host process"
-      data={tasksQuery.data ?? []}
+      data={c.tasksQuery.data ?? []}
       columns={taskColumns}
       filters={TASK_FILTERS}
       getRowId={(r) => r.id}
-      isLoading={tasksQuery.isLoading}
-      isError={Boolean(tasksQuery.error)}
+      isLoading={c.tasksQuery.isLoading}
+      isError={Boolean(c.tasksQuery.error)}
       errorMessage={
-        tasksQuery.error instanceof Error ? tasksQuery.error.message : undefined
+        c.tasksQuery.error instanceof Error
+          ? c.tasksQuery.error.message
+          : undefined
       }
-      onRefresh={() => void tasksQuery.refetch()}
-      isRefreshing={tasksQuery.isFetching}
+      onRefresh={() => void c.tasksQuery.refetch()}
+      isRefreshing={c.tasksQuery.isFetching}
       searchPlaceholder="Search tasks..."
       onRowClick={(row) => {
-        setIsNew(false);
-        setEditing({
+        c.setIsNew(false);
+        c.setEditing({
           id: row.id,
           name: row.name,
           taskKind: row.taskKind,
@@ -584,13 +745,13 @@ export function ScheduledTasksPage() {
         });
       }}
       primaryAction={
-        canManage
+        c.canManage
           ? {
               label: "Add Task",
               icon: <AppIcon icon={PlusCircle} size="sm" color="inherit" />,
               onClick: () => {
-                setIsNew(true);
-                setEditing({
+                c.setIsNew(true);
+                c.setEditing({
                   id: "",
                   name: "",
                   taskKind: "db_backup",
@@ -601,115 +762,31 @@ export function ScheduledTasksPage() {
             }
           : undefined
       }
-      sidePanelOpen={Boolean(editing)}
+      sidePanelOpen={Boolean(c.editing)}
       sidePanel={
-        <DockedSidePanel>
-          <DockedSidePanelHeader
-            onClose={() => {
-              setEditing(null);
-              setIsNew(false);
-            }}
-          >
-            <DockedSidePanelTitle>
-              {isNew ? "Add Scheduled Task" : (editing?.name ?? "Edit Task")}
-            </DockedSidePanelTitle>
-            <DockedSidePanelDescription>
-              Syncs a native OS timer executing dist/pluginctl ops run
-            </DockedSidePanelDescription>
-          </DockedSidePanelHeader>
-          <DockedSidePanelBody className="p-4">
-            {editing && (
-              <FormEngine<any, TaskFormValues>
-                key={editing.id || "new-task"}
-                formRef={taskFormRef}
-                fields={fields}
-                defaultValues={editing}
-                view="plain"
-                orientation="vertical"
-                density="compact"
-                syncWithUrl={false}
-                onSubmit={async ({ data: values }) => {
-                  if (!canManage) return;
-                  const id = values.id.trim();
-                  const name = values.name.trim();
-                  const schedule = values.schedule.trim();
-                  const form = taskFormRef.current?.form;
-                  let hasError = false;
-
-                  if (!id) {
-                    form?.setError("id", { message: "Task ID is required" });
-                    hasError = true;
-                  } else if (!/^[a-z][a-z0-9_-]{1,48}$/.test(id)) {
-                    form?.setError("id", {
-                      message:
-                        "Must start with a lowercase letter and be 2-49 chars of a-z, 0-9, _, or -",
-                    });
-                    hasError = true;
-                  }
-
-                  if (!name) {
-                    form?.setError("name", {
-                      message: "Display Name is required",
-                    });
-                    hasError = true;
-                  } else if (name.length < 2) {
-                    form?.setError("name", {
-                      message: "Display Name must be at least 2 characters",
-                    });
-                    hasError = true;
-                  }
-
-                  if (!values.taskKind) {
-                    form?.setError("taskKind", {
-                      message: "Task Kind is required",
-                    });
-                    hasError = true;
-                  }
-
-                  if (!schedule) {
-                    form?.setError("schedule", {
-                      message: "Schedule is required",
-                    });
-                    hasError = true;
-                  }
-
-                  if (hasError) return;
-
-                  await upsertMutation.mutateAsync({
-                    ...values,
-                    id,
-                    name,
-                    schedule,
-                  });
-                }}
-                footer={({ isSubmitting }) =>
-                  canManage ? (
-                    <div className="flex justify-end gap-2 pt-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setEditing(null);
-                          setIsNew(false);
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                      <Button
-                        type="submit"
-                        size="sm"
-                        disabled={isSubmitting || upsertMutation.isPending}
-                      >
-                        {upsertMutation.isPending ? "Syncing..." : "Save & Sync"}
-                      </Button>
-                    </div>
-                  ) : null
-                }
-              />
-            )}
-          </DockedSidePanelBody>
-        </DockedSidePanel>
+        <ScheduledTaskSidePanel
+          editing={c.editing}
+          isNew={c.isNew}
+          canManage={c.canManage}
+          taskFormRef={c.taskFormRef}
+          fields={c.fields}
+          isSaving={c.upsertMutation.isPending}
+          onClose={c.closePanel}
+          onSubmit={async (values) => {
+            if (!c.canManage) return;
+            const check = validateScheduledTaskValues(
+              values,
+              c.taskFormRef.current?.form,
+            );
+            if (!check.valid) return;
+            await c.upsertMutation.mutateAsync({
+              ...values,
+              id: check.id,
+              name: check.name,
+              schedule: check.schedule,
+            });
+          }}
+        />
       }
     />
   );

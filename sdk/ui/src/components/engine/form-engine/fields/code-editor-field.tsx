@@ -28,7 +28,7 @@ import {
   Copy,
   Sparkle as FormatIcon,
 } from "@phosphor-icons/react";
-import { toast } from "@/components/ui/toast";
+import { toast } from "@/components/ui/toast-api";
 import { cn } from "@/lib/utils";
 
 export type CodeLanguage =
@@ -129,9 +129,12 @@ function CodeEditorSurface({
 }) {
   const cmRef = useRef<ReactCodeMirrorRef>(null);
   const onRunRef = useRef(onRunShortcut);
-  onRunRef.current = onRunShortcut;
   const onInsertRef = useRef(onInsertReady);
-  onInsertRef.current = onInsertReady;
+
+  useEffect(() => {
+    onRunRef.current = onRunShortcut;
+    onInsertRef.current = onInsertReady;
+  }, [onRunShortcut, onInsertReady]);
 
   const extensions = useMemo(
     () => [getLanguageExtension(lang, sqlSchema)],
