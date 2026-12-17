@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(git rev-parse --show-toplevel)"
+cd "$ROOT_DIR"
+
+GO_FILES=()
+WEB_FILES=()
+
+while IFS= read -r -d '' file; do
+  [ -f "$file" ] || continue
+
+  case "$file" in
+    *_gen.go|*.pb.go|*/generated.go|*/generated/*.go)
+      continue
+      ;;
+    *.go)
+      GO_FILES+=("$file")
+      continue
+      ;;
+    sdk/ui/src/components/ui/*|\
+    */dist/*|\
+    */.vite/*|\
+    */.tanstack/*|\
+    */node_modules/*|\
+    *.gen.ts|\
+    */generated.ts)
+      continue
+      ;;
+    web/*.ts|web/*.tsx|web/*.js|web/*.jsx|web/*.css|web/*.scss|web/*.html|web/*.json|\
+    sdk/ui/*.ts|sdk/ui/*.tsx|sdk/ui/*.js|sdk/ui/*.jsx|sdk/ui/*.css|sdk/ui/*.json|\
+    sdk/web/*.ts|sdk/web/*.tsx|sdk/web/*.js|sdk/web/*.jsx|sdk/web/*.json|\
+    modules/*/web/*.ts|modules/*/web/*.tsx|modules/*/web/*.js|modules/*/web/*.jsx|modules/*/web/*.css|modules/*/web/*.html|modules/*/web/*.json|\
+    theme.config.ts|package.json)
+      WEB_FILES+=("$file")
+      ;;
+  esac
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if [ ${#GO_FILES[@]} -gt 0 ] && command -v gofmt >/dev/null 2>&1; then
+  gofmt -w "${GO_FILES[@]}"
+  git add -- "${GO_FILES[@]}"
+fi
+
+if [ ${#WEB_FILES[@]} -gt 0 ]; then
+  PRETTIER_BIN=""
+  if [ -x "$ROOT_DIR/node_modules/.bin/prettier" ]; then
+    PRETTIER_BIN="$ROOT_DIR/node_modules/.bin/prettier"
+  elif [ -x "$ROOT_DIR/web/node_modules/.bin/prettier" ]; then
+    PRETTIER_BIN="$ROOT_DIR/web/node_modules/.bin/prettier"
+  elif command -v prettier >/dev/null 2>&1; then
+    PRETTIER_BIN="$(command -v prettier)"
+  fi
+
+  if [ -n "$PRETTIER_BIN" ]; then
+    "$PRETTIER_BIN" --write "${WEB_FILES[@]}"
+    git add -- "${WEB_FILES[@]}"
+  fi
+fi

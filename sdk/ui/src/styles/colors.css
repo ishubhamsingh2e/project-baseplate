@@ -1,0 +1,105 @@
+/*
+ * Extended Semantic Colors & Icon Variables
+ * Derived from shadcn theme tokens in ./theme.css so light/dark and runtime theme
+ * overrides cascade automatically without breaking shadcn components.
+ */
+
+:root {
+  /* Icon Colors */
+  --icon: var(--foreground);
+  --icon-muted: var(--muted-foreground);
+  --icon-subtle: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+  --icon-primary: var(--primary);
+  --icon-on-primary: var(--primary-foreground);
+  --icon-success: oklch(0.55 0.16 152);
+  --icon-warning: oklch(0.66 0.17 75);
+  --icon-danger: var(--destructive);
+  --icon-info: oklch(0.56 0.17 245);
+
+  /* Semantic Status Colors */
+  --success: oklch(0.55 0.16 152);
+  --success-foreground: oklch(0.99 0.01 152);
+  --success-container: color-mix(
+    in oklab,
+    var(--success) 14%,
+    var(--background)
+  );
+
+  --warning: oklch(0.72 0.17 75);
+  --warning-foreground: oklch(0.2 0.04 75);
+  --warning-container: color-mix(
+    in oklab,
+    var(--warning) 18%,
+    var(--background)
+  );
+
+  --info: oklch(0.56 0.17 245);
+  --info-foreground: oklch(0.99 0.01 245);
+  --info-container: color-mix(in oklab, var(--info) 14%, var(--background));
+
+  --danger: var(--destructive);
+  --danger-foreground: oklch(0.985 0.01 27);
+  --danger-container: color-mix(
+    in oklab,
+    var(--destructive) 14%,
+    var(--background)
+  );
+
+  /* Extended Surface Tones */
+  --surface-elevated: color-mix(
+    in oklab,
+    var(--card) 96%,
+    var(--foreground) 4%
+  );
+  --surface-sunken: color-mix(in oklab, var(--muted) 80%, var(--background));
+}
+
+.dark {
+  /* Icon Colors */
+  --icon: var(--foreground);
+  --icon-muted: var(--muted-foreground);
+  --icon-subtle: color-mix(in oklab, var(--muted-foreground) 65%, transparent);
+  --icon-primary: var(--primary);
+  --icon-on-primary: var(--primary-foreground);
+  --icon-success: oklch(0.72 0.16 152);
+  --icon-warning: oklch(0.78 0.16 75);
+  --icon-danger: var(--destructive);
+  --icon-info: oklch(0.72 0.15 245);
+
+  /* Semantic Status Colors */
+  --success: oklch(0.7 0.16 152);
+  --success-foreground: oklch(0.14 0.03 152);
+  --success-container: color-mix(
+    in oklab,
+    var(--success) 20%,
+    var(--background)
+  );
+
+  --warning: oklch(0.78 0.16 75);
+  --warning-foreground: oklch(0.16 0.04 75);
+  --warning-container: color-mix(
+    in oklab,
+    var(--warning) 20%,
+    var(--background)
+  );
+
+  --info: oklch(0.7 0.15 245);
+  --info-foreground: oklch(0.14 0.03 245);
+  --info-container: color-mix(in oklab, var(--info) 20%, var(--background));
+
+  --danger: var(--destructive);
+  --danger-foreground: oklch(0.985 0.01 27);
+  --danger-container: color-mix(
+    in oklab,
+    var(--destructive) 22%,
+    var(--background)
+  );
+
+  /* Extended Surface Tones */
+  --surface-elevated: color-mix(
+    in oklab,
+    var(--card) 92%,
+    var(--foreground) 8%
+  );
+  --surface-sunken: color-mix(in oklab, var(--background) 85%, black);
+}

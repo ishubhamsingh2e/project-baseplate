@@ -1,0 +1,156 @@
+directive @requires(perm: String!) on FIELD_DEFINITION
+
+type DbColumn {
+  name: String!
+  dataType: String!
+  nullable: Boolean!
+}
+
+type DbForeignKey {
+  constraintName: String!
+  fromSchema: String!
+  fromTable: String!
+  fromColumn: String!
+  toSchema: String!
+  toTable: String!
+  toColumn: String!
+}
+
+type DbTable {
+  schema: String!
+  name: String!
+  columns: [DbColumn!]!
+  foreignKeys: [DbForeignKey!]!
+}
+
+type QueryPreviewResult {
+  headers: [String!]!
+  keys: [String!]!
+  rows: [[String!]!]!
+  totalShown: Int!
+  hasMore: Boolean!
+}
+
+type PdfPreviewResult {
+  pdfBase64: String!
+  rowCount: Int!
+}
+
+type TemplateInspectionResult {
+  format: String!
+  valid: Boolean!
+  errorMessage: String!
+  placeholders: [String!]!
+  typstSource: String!
+}
+
+type LookupOption {
+  value: String!
+  label: String!
+}
+
+type SavedReport {
+  id: ID!
+  name: String!
+  description: String!
+  mode: String!
+  specJson: String!
+  sqlText: String!
+  paramsSchemaJson: String!
+  defaultFormat: String!
+  templateId: String
+  outputFormatsJson: String!
+  tags: [String!]!
+  createdBy: String!
+  isShared: Boolean!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type ReportTemplate {
+  id: ID!
+  name: String!
+  description: String!
+  format: String!
+  fileKey: String!
+  typstSource: String!
+  createdBy: String!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type ReportRun {
+  id: ID!
+  savedReportId: String
+  title: String!
+  mode: String!
+  format: String!
+  templateId: String
+  status: String!
+  rowCount: Int!
+  fileKey: String!
+  fileSize: Int!
+  downloadUrl: String!
+  errorMessage: String!
+  requestedBy: String!
+  startedAt: String
+  completedAt: String
+  createdAt: String!
+}
+
+input SaveReportInput {
+  id: ID
+  name: String!
+  description: String
+  mode: String!
+  specJson: String
+  sqlText: String
+  paramsSchemaJson: String
+  defaultFormat: String
+  templateId: String
+  outputFormatsJson: String
+  tags: [String!]
+  isShared: Boolean
+}
+
+input CreateTemplateInput {
+  id: ID
+  name: String!
+  description: String
+  format: String!
+  fileBase64: String
+  typstSource: String
+}
+
+input RunReportExportInput {
+  savedReportId: String
+  title: String!
+  mode: String!
+  specJson: String
+  sqlText: String
+  paramsJson: String
+  format: String
+  templateId: String
+}
+
+type Query {
+  dbCatalog: [DbTable!]! @requires(perm: "reporting.view")
+  previewSqlReport(sqlText: String!, paramsJson: String): QueryPreviewResult! @requires(perm: "reporting.sql.execute")
+  runSavedReportPreview(id: ID!, paramsJson: String, limit: Int, offset: Int): QueryPreviewResult! @requires(perm: "reporting.view")
+  previewSavedReportPdf(id: ID!, paramsJson: String, templateId: String): PdfPreviewResult! @requires(perm: "reporting.view")
+  previewSqlPdf(sqlText: String!, paramsJson: String, templateId: String, title: String): PdfPreviewResult! @requires(perm: "reporting.sql.execute")
+  inspectUploadedTemplate(fileName: String!, fileBase64: String!): TemplateInspectionResult! @requires(perm: "reporting.templates.manage")
+  previewParamLookup(reportId: ID, paramKey: String, sqlText: String, search: String): [LookupOption!]! @requires(perm: "reporting.view")
+  savedReports: [SavedReport!]! @requires(perm: "reporting.view")
+  reportTemplates: [ReportTemplate!]! @requires(perm: "reporting.view")
+  reportRuns(limit: Int): [ReportRun!]! @requires(perm: "reporting.view")
+}
+
+type Mutation {
+  saveReport(input: SaveReportInput!): SavedReport! @requires(perm: "reporting.sql.execute")
+  deleteReport(id: ID!): Boolean! @requires(perm: "reporting.sql.execute")
+  createReportTemplate(input: CreateTemplateInput!): ReportTemplate! @requires(perm: "reporting.templates.manage")
+  deleteReportTemplate(id: ID!): Boolean! @requires(perm: "reporting.templates.manage")
+  runReportExport(input: RunReportExportInput!): ReportRun! @requires(perm: "reporting.export")
+  seedSampleReports: Int! @requires(perm: "reporting.sql.execute")
+}

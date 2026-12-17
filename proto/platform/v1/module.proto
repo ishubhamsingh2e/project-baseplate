@@ -1,0 +1,150 @@
+syntax = "proto3";
+
+package platform.v1;
+
+option go_package = "github.com/project-baseplate/baseplate/sdk/go/gen/platform/v1;platformv1";
+
+service ModuleService {
+  rpc Manifest(ManifestRequest) returns (ManifestResponse);
+  rpc Init(InitRequest) returns (InitResponse);
+  rpc Migrate(MigrateRequest) returns (MigrateResponse);
+  rpc Execute(ExecuteRequest) returns (ExecuteResponse);
+  rpc HandleJob(HandleJobRequest) returns (HandleJobResponse);
+  rpc HandleEvent(HandleEventRequest) returns (HandleEventResponse);
+  rpc Assets(AssetsRequest) returns (stream AssetsResponse);
+  rpc RunDataset(RunDatasetRequest) returns (stream RunDatasetResponse);
+  rpc Health(HealthRequest) returns (HealthResponse);
+}
+
+message ManifestRequest {}
+
+message PermissionDef {
+  string key = 1;
+  string description = 2;
+}
+
+message TemplateDef {
+  string key = 1;
+  string name = 2;
+  string kind = 3;
+  bytes body = 4;
+  bytes schema_json = 5;
+  bytes sample_json = 6;
+}
+
+message DatasetColumnDef {
+  string key = 1;
+  string type = 2;
+  bool filter = 3;
+  bool group = 4;
+  bool sum = 5;
+}
+
+message DatasetDef {
+  string key = 1;
+  string permission = 2;
+  repeated DatasetColumnDef columns = 3;
+}
+
+message ScheduleDef {
+  string key = 1;
+  string cron = 2;
+  string kind = 3;
+}
+
+message ManifestResponse {
+  string id = 1;
+  string name = 2;
+  string version = 3;
+  int32 sdk_version = 4;
+  string sdl = 5;
+  repeated PermissionDef permissions = 6;
+  repeated string subscribes = 7;
+  repeated string requires = 8;
+  repeated ScheduleDef schedules = 9;
+  repeated TemplateDef templates = 10;
+  repeated DatasetDef datasets = 11;
+}
+
+message InitRequest {
+  string dsn = 1;
+  uint32 host_broker_id = 2;
+  string environment = 3;
+}
+
+message InitResponse {}
+
+message MigrateRequest {
+  string dsn = 1;
+}
+
+message MigrateResponse {}
+
+message ScopeList {
+  bool global = 1;
+  repeated string scope_ids = 2;
+}
+
+message Principal {
+  string user_id = 1;
+  string tenant_id = 2;
+  string user_type = 3;
+  repeated string permissions = 4;
+  map<string, ScopeList> permission_scopes = 5;
+}
+
+message ExecuteRequest {
+  string query = 1;
+  string operation_name = 2;
+  bytes variables_json = 3;
+  Principal principal = 4;
+}
+
+message ExecuteResponse {
+  bytes response_json = 1;
+}
+
+message HandleJobRequest {
+  string job_id = 1;
+  string tenant_id = 2;
+  string kind = 3;
+  bytes payload_json = 4;
+}
+
+message HandleJobResponse {}
+
+message HandleEventRequest {
+  string event_id = 1;
+  string tenant_id = 2;
+  string kind = 3;
+  bytes payload_json = 4;
+}
+
+message HandleEventResponse {}
+
+message AssetsRequest {}
+
+message AssetsResponse {
+  string path = 1;
+  bytes chunk = 2;
+  bool eof = 3;
+}
+
+message RunDatasetRequest {
+  string tenant_id = 1;
+  string dataset_key = 2;
+  repeated string columns = 3;
+  bytes filters_json = 4;
+  Principal principal = 5;
+}
+
+message RunDatasetResponse {
+  bytes rows_json = 1;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+  bool ok = 1;
+  string status = 2;
+}

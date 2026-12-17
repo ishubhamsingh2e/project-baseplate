@@ -1,0 +1,8 @@
+packages:
+  - "web"
+  - "sdk/web"
+  - "sdk/ui"
+  - "modules/*/web"
+
+allowBuilds:
+  esbuild: true

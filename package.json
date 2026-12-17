@@ -1,0 +1,19 @@
+{
+  "name": "project-baseplate",
+  "private": true,
+  "scripts": {
+    "setup": "go run ./tools/bp setup",
+    "dev": "go run ./tools/bp dev",
+    "build": "pnpm -r --if-present build",
+    "build:all": "go run ./tools/bp build",
+    "typecheck": "pnpm -r --if-present typecheck",
+    "lint": "oxlint",
+    "codegen": "go run ./tools/bp gen --ts-only",
+    "gen": "go run ./tools/bp gen",
+    "test": "go run ./tools/bp test"
+  },
+  "devDependencies": {
+    "@shadcn/lint": "^0.2.5",
+    "oxlint": "^1.97.0"
+  }
+}

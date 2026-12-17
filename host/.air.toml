@@ -1,0 +1,8 @@
+root = "."
+tmp_dir = "../bin/tmp"
+
+[build]
+  cmd = "go build -o ../bin/host ./cmd/host"
+  bin = "../bin/host"
+  include_ext = ["go", "sql", "graphqls"]
+  exclude_dir = ["web/dist", "migrations"]

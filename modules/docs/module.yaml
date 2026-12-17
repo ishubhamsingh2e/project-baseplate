@@ -1,0 +1,12 @@
+id: docs
+name: Platform Showcase & Docs
+version: 0.2.0
+sdk: 1
+permissions:
+  - key: docs.showcase.view
+    description: Access living design system and platform showcase pages
+  - key: docs.node.write
+    description: Create and update showcase nodes
+subscribes: []
+requires: []
+schedules: []

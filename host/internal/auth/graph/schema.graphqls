@@ -1,0 +1,40 @@
+type AuthUser {
+  id: ID!
+  tenantId: String!
+  email: String!
+  userType: String!
+  permissions: [String!]!
+}
+
+type AuthSessionPayload {
+  authenticated: Boolean!
+  mfaRequired: Boolean!
+  factors: [String!]!
+  csrfToken: String
+  user: AuthUser
+}
+
+type LogoutPayload {
+  ok: Boolean!
+}
+
+input LoginInput {
+  email: String!
+  password: String!
+}
+
+input VerifyMfaInput {
+  factor: String!
+  code: String!
+}
+
+type Query {
+  me: AuthSessionPayload!
+}
+
+type Mutation {
+  login(input: LoginInput!): AuthSessionPayload!
+  verifyMfa(input: VerifyMfaInput!): AuthSessionPayload!
+  refreshSession: AuthSessionPayload!
+  logout: LogoutPayload!
+}

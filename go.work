@@ -1,0 +1,10 @@
+go 1.26.10
+
+use (
+	./sdk/go
+	./host
+	./modules/docs
+	./modules/reporting
+	./tools/pluginctl
+	./tools/bp
+)

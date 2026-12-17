@@ -1,0 +1,35 @@
+directive @requires(perm: String!) on FIELD_DEFINITION
+
+type DocNode {
+  id: ID!
+  scopeId: String
+  name: String!
+  cluster: String!
+  status: String!
+  cpuPct: Int!
+  ramPct: Int!
+  verified: Boolean!
+  locked: Boolean!
+}
+
+input CreateDocNodeInput {
+  scopeId: String
+  name: String!
+  cluster: String!
+  status: String!
+  cpuPct: Int!
+  ramPct: Int!
+  verified: Boolean!
+  locked: Boolean!
+}
+
+type Query {
+  docsPing: String! @requires(perm: "docs.showcase.view")
+  docsNodes(limit: Int! = 20): [DocNode!]! @requires(perm: "docs.showcase.view")
+}
+
+type Mutation {
+  createDocNode(input: CreateDocNodeInput!): DocNode! @requires(perm: "docs.node.write")
+  updateDocNodeStatus(id: ID!, status: String!): DocNode! @requires(perm: "docs.node.write")
+  docsSeedNodes: Int! @requires(perm: "docs.node.write")
+}

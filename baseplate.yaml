@@ -1,0 +1,31 @@
+# ==============================================================================
+# Project Baseplate — Runtime Configuration (Post-Build Editable Settings Only)
+# ==============================================================================
+# Compilation options (--mode=monolith|modular, --release, --target) are passed
+# as CLI flags to scripts/build.py / Justfile, NOT stored here.
+# Secrets and connection URLs belong in .env / environment variables.
+
+server:
+  bind_addr: "0.0.0.0:8080"
+  environment: "development"
+  offline_mode: false
+
+database:
+  max_connections: 10
+  auto_migrate: true
+
+redis:
+  enabled: true
+
+rabbitmq:
+  enabled: false
+  exchange: "baseplate.events"
+  retry_limit: 5
+
+modules:
+  directory: "./build/modules"
+  auto_enable: true
+  disabled_modules: []
+
+security:
+  jwt_expiration_secs: 86400

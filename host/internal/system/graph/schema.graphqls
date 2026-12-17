@@ -1,0 +1,422 @@
+type ReadyModule {
+  id: ID!
+  version: String!
+}
+
+type ModuleView {
+  id: ID!
+  name: String!
+  version: String!
+  state: String!
+  enabled: Boolean!
+  pid: Int!
+  running: Boolean!
+}
+
+type AuthPolicy {
+  minPasswordLength: Int!
+  minPasswordLengthMfa: Int!
+  passwordExpiryDays: Int!
+  requireMfa: Boolean!
+  sessionIdleMinutes: Int!
+  sessionMaxHours: Int!
+  allowSelfSignup: Boolean!
+}
+
+input AuthPolicyInput {
+  minPasswordLength: Int!
+  minPasswordLengthMfa: Int!
+  passwordExpiryDays: Int!
+  requireMfa: Boolean!
+  sessionIdleMinutes: Int!
+  sessionMaxHours: Int!
+  allowSelfSignup: Boolean!
+}
+
+type AuthProvider {
+  id: ID!
+  kind: String!
+  name: String!
+  issuerUrl: String!
+  clientId: String!
+  enabled: Boolean!
+}
+
+input AuthProviderInput {
+  kind: String!
+  name: String!
+  issuerUrl: String!
+  clientId: String!
+  clientSecret: String
+  enabled: Boolean!
+}
+
+type PermissionView {
+  key: String!
+  module: String!
+  description: String!
+}
+
+type RoleRecord {
+  id: ID!
+  name: String!
+  description: String!
+  isSystem: Boolean!
+  permissions: [String!]!
+}
+
+input RoleInput {
+  name: String!
+  description: String!
+  permissions: [String!]!
+}
+
+type UserAccessView {
+  id: ID!
+  email: String!
+  userType: String!
+  isSuperAdmin: Boolean!
+  isActive: Boolean!
+  roleIds: [ID!]!
+}
+
+input CreateUserInput {
+  email: String!
+  password: String!
+  userType: String!
+  isSuperAdmin: Boolean!
+  isActive: Boolean!
+  roleIds: [ID!]!
+}
+
+input UpdateUserInput {
+  email: String!
+  password: String
+  userType: String!
+  isSuperAdmin: Boolean!
+  isActive: Boolean!
+  roleIds: [ID!]!
+}
+
+type WebhookEndpoint {
+  id: ID!
+  url: String!
+  events: [String!]!
+  enabled: Boolean!
+  failureCount: Int!
+}
+
+input WebhookInput {
+  url: String!
+  secret: String
+  events: [String!]!
+  enabled: Boolean!
+}
+
+type AuditLogEntry {
+  id: ID!
+  currentHash: String!
+  tableName: String!
+  operation: String!
+  recordId: String!
+  actorId: String!
+  createdAt: String!
+}
+
+type AuditLogPage {
+  items: [AuditLogEntry!]!
+  totalCount: Int!
+  hasMore: Boolean!
+  nextBeforeId: ID
+}
+
+type OutboxJobView {
+  id: ID!
+  dispatchType: String!
+  kind: String!
+  dispatchedAt: String
+  createdAt: String!
+}
+
+type JobsStatusResponse {
+  pendingCount: Int!
+  recent: [OutboxJobView!]!
+}
+
+type GraphQLArgDoc {
+  name: String!
+  type: String!
+  description: String
+  defaultValue: String
+}
+
+type GraphQLFieldDoc {
+  name: String!
+  type: String!
+  description: String
+  permission: String
+  args: [GraphQLArgDoc!]!
+}
+
+type GraphQLTypeDoc {
+  name: String!
+  kind: String!
+  description: String
+  fields: [GraphQLFieldDoc!]!
+  enumValues: [String!]!
+}
+
+type GraphQLModuleDoc {
+  moduleId: String!
+  endpoint: String!
+  queries: [GraphQLFieldDoc!]!
+  mutations: [GraphQLFieldDoc!]!
+  subscriptions: [GraphQLFieldDoc!]!
+  types: [GraphQLTypeDoc!]!
+  sdl: String!
+}
+
+type SystemLogEntry {
+  id: ID!
+  ts: String!
+  level: String!
+  category: String!
+  service: String!
+  pid: Int!
+  message: String!
+  traceId: String!
+  requestId: String!
+  tenantId: String!
+  userId: String!
+  clientIp: String!
+  httpMethod: String!
+  httpPath: String!
+  httpStatus: Int!
+  latencyMs: Float!
+  errorKind: String!
+  errorMessage: String!
+  stackTrace: String!
+  attrsJson: String!
+}
+
+type SystemLogPage {
+  items: [SystemLogEntry!]!
+  totalCount: Int!
+  hasMore: Boolean!
+  nextBeforeTs: String
+  nextBeforeId: ID
+}
+
+type NotificationEntry {
+  id: ID!
+  tenantId: String!
+  userId: String!
+  category: String!
+  severity: String!
+  title: String!
+  body: String!
+  actionUrl: String!
+  isRead: Boolean!
+  isStarred: Boolean!
+  readAt: String
+  createdAt: String!
+}
+
+type ReleaseRecordView {
+  id: ID!
+  targetKind: String!
+  targetId: String!
+  version: String!
+  previousVersion: String!
+  sha256: String!
+  releaseNotes: String!
+  status: String!
+  errorMsg: String!
+  installedBy: String!
+  installedAt: String!
+  rolledBackAt: String
+}
+
+input ReleaseRecordInput {
+  targetKind: String!
+  targetId: String!
+  version: String!
+  releaseNotes: String
+}
+
+type ConnectorView {
+  id: ID!
+  name: String!
+  version: String!
+  source: String!
+  provides: [String!]!
+  settingsSchemaJson: String!
+}
+
+type ConnectionView {
+  id: ID!
+  connectorId: String!
+  capability: String!
+  name: String!
+  region: String!
+  settingsJson: String!
+  isDefault: Boolean!
+  fallbackConnectionId: String!
+  enabled: Boolean!
+  createdAt: String!
+}
+
+type ConnectionTestResult {
+  ok: Boolean!
+  message: String!
+}
+
+input ConnectionInput {
+  id: ID
+  connectorId: String!
+  capability: String!
+  name: String!
+  region: String
+  settingsJson: String!
+  isDefault: Boolean!
+  fallbackConnectionId: String
+  enabled: Boolean!
+}
+
+type LogArchiveEntry {
+  id: ID!
+  category: String!
+  source: String!
+  startTs: String!
+  endTs: String!
+  recordCount: Int!
+  sizeBytes: Int!
+  compression: String!
+  sha256: String!
+  storageUri: String!
+  createdAt: String!
+}
+
+type LogMaintenanceSummary {
+  compressed: Int!
+  stashed: Int!
+  purgedDb: Int!
+  purgedCold: Int!
+}
+
+type ScheduledTaskOSStatus {
+  backend: String!
+  installed: Boolean!
+  active: Boolean!
+  unitPath: String!
+  detail: String!
+}
+
+type ScheduledTask {
+  id: ID!
+  name: String!
+  taskKind: String!
+  schedule: String!
+  enabled: Boolean!
+  argsJson: String!
+  lastRunAt: String
+  lastStatus: String!
+  lastError: String!
+  osStatus: ScheduledTaskOSStatus!
+}
+
+type TaskRunView {
+  id: ID!
+  taskId: ID!
+  startedAt: String!
+  finishedAt: String
+  status: String!
+  exitCode: Int!
+  output: String!
+  triggeredBy: String!
+}
+
+input ScheduledTaskInput {
+  id: ID!
+  name: String!
+  taskKind: String!
+  schedule: String!
+  enabled: Boolean!
+  argsJson: String
+}
+
+type Query {
+  readyModules: [ReadyModule!]!
+  graphqlDocs: [GraphQLModuleDoc!]!
+  settings(namespace: String!): String!
+  modules: [ModuleView!]!
+  authPolicy: AuthPolicy!
+  authProviders: [AuthProvider!]!
+  permissions: [PermissionView!]!
+  roles: [RoleRecord!]!
+  users: [UserAccessView!]!
+  webhooks: [WebhookEndpoint!]!
+  auditLogs(table: String): [AuditLogEntry!]!
+  auditLogsPage(
+    table: String
+    operation: String
+    search: String
+    from: String
+    to: String
+    limit: Int
+    beforeId: ID
+  ): AuditLogPage!
+  jobsStatus: JobsStatusResponse!
+  systemLogs(category: String, level: String, service: String, search: String, traceId: String, limit: Int): [SystemLogEntry!]!
+  systemLogsPage(
+    category: String
+    level: String
+    service: String
+    search: String
+    traceId: String
+    limit: Int
+    beforeTs: String
+    beforeId: ID
+  ): SystemLogPage!
+  logArchives(limit: Int): [LogArchiveEntry!]!
+  scheduledTasks: [ScheduledTask!]!
+  taskRuns(taskId: ID, limit: Int): [TaskRunView!]!
+  myNotifications(filter: String, limit: Int): [NotificationEntry!]!
+  unreadNotificationCount: Int!
+  releaseHistory(targetKind: String, targetId: String, limit: Int): [ReleaseRecordView!]!
+  connectors: [ConnectorView!]!
+  connections: [ConnectionView!]!
+}
+
+type Mutation {
+  updateSettings(namespace: String!, data: String!): Boolean!
+  toggleModule(id: ID!, enabled: Boolean!): Boolean!
+  updateAuthPolicy(input: AuthPolicyInput!): Boolean!
+  createAuthProvider(input: AuthProviderInput!): AuthProvider!
+  updateAuthProvider(id: ID!, input: AuthProviderInput!): Boolean!
+  deleteAuthProvider(id: ID!): Boolean!
+  createRole(input: RoleInput!): RoleRecord!
+  updateRole(id: ID!, input: RoleInput!): Boolean!
+  deleteRole(id: ID!): Boolean!
+  createUser(input: CreateUserInput!): UserAccessView!
+  updateUser(id: ID!, input: UpdateUserInput!): UserAccessView!
+  deleteUser(id: ID!): Boolean!
+  setUserRoles(userId: ID!, roleIds: [ID!]!): Boolean!
+  createWebhook(input: WebhookInput!): WebhookEndpoint!
+  updateWebhook(id: ID!, input: WebhookInput!): Boolean!
+  deleteWebhook(id: ID!): Boolean!
+  triggerLogMaintenance: LogMaintenanceSummary!
+  upsertScheduledTask(input: ScheduledTaskInput!): ScheduledTask!
+  toggleScheduledTask(id: ID!, enabled: Boolean!): ScheduledTask!
+  deleteScheduledTask(id: ID!): Boolean!
+  runScheduledTaskNow(id: ID!): TaskRunView!
+  markNotificationRead(id: ID!, isRead: Boolean!): Boolean!
+  toggleNotificationStar(id: ID!): Boolean!
+  markAllNotificationsRead: Int!
+  deleteNotification(id: ID!): Boolean!
+  recordRelease(input: ReleaseRecordInput!): ReleaseRecordView!
+  rollbackRelease(id: ID!): ReleaseRecordView!
+  saveConnection(input: ConnectionInput!): ConnectionView!
+  deleteConnection(id: ID!): Boolean!
+  testConnection(connectorId: ID!, settingsJson: String!): ConnectionTestResult!
+}

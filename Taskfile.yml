@@ -1,0 +1,75 @@
+version: '3'
+
+tasks:
+  setup:
+    desc: Check prerequisites, configure .env, install dependencies, and run migrations
+    cmds:
+      - go run ./tools/bp setup
+
+  dev:
+    desc: Start host, module watcher, and Vite dev server with clean shutdown
+    cmds:
+      - go run ./tools/bp dev
+
+  build:
+    desc: Build frontend, host, and all module binaries
+    cmds:
+      - go run ./tools/bp build
+
+  db:
+    desc: Start Postgres and Valkey in Docker (optional)
+    cmds:
+      - docker compose -f compose.dev.yaml up -d
+
+  db:down:
+    desc: Stop local infrastructure containers (optional)
+    cmds:
+      - docker compose -f compose.dev.yaml down
+
+  gen:
+    desc: Run Protobuf, gqlgen, sqlc, and frontend GraphQL codegen
+    cmds:
+      - go run ./tools/bp gen
+
+  module:
+    desc: Build a single module binary (usage: task module M=docs)
+    requires:
+      vars: [M]
+    cmds:
+      - mkdir -p dist/modules
+      - CGO_ENABLED=0 go build -gcflags=all=-N -gcflags=all=-l -o dist/modules/{{.M}}.tmp ./modules/{{.M}}/cmd/{{.M}}
+      - mv dist/modules/{{.M}}.tmp dist/modules/{{.M}}
+
+  module:watch:
+    desc: Watch and rebuild a module binary on change (usage: task module:watch M=docs)
+    watch: true
+    sources:
+      - 'modules/{{.M}}/**/*.go'
+      - 'modules/{{.M}}/**/*.graphqls'
+      - 'modules/{{.M}}/policies/*.cedar'
+      - 'sdk/go/**/*.go'
+    cmds:
+      - task: module
+        vars:
+          M: '{{.M}}'
+
+  host:
+    desc: Run host with hot reload
+    cmds:
+      - air -c host/.air.toml
+
+  web:
+    desc: Run shell Vite dev server
+    cmds:
+      - pnpm --filter shell dev
+
+  test:
+    desc: Run Go tests and frontend typecheck across workspace
+    cmds:
+      - go run ./tools/bp test
+
+  lint:
+    desc: Run Go vet and linters
+    cmds:
+      - go vet ./sdk/go/... ./host/... ./modules/... ./tools/...
+      - pnpm lint

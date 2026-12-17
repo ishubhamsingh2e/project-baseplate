@@ -1,0 +1,70 @@
+# OS artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Go & Build Artifacts / Binaries
+build/
+bin/
+!bin/.gitkeep
+dist/
+data/
+host/web/dist/*
+!host/web/dist/.gitkeep
+modules/*/web/dist/*
+!modules/*/web/dist/.gitkeep
+/server
+/baseplate-server
+/kumasoft-erp-server
+/schema_export
+*.exe
+*.bin
+*.modbin
+*.out
+*.dll
+*.so
+*.dylib
+*.test
+*.prof
+*.pprof
+coverage.out
+.wire-cache.json
+
+# Generated Go Code (committed so `go test` works immediately after clone; regenerated via `bp gen`)
+platform/go/graphql/generated.go
+platform/go/graphql/model/models_gen.go
+modules/registry_gen.go
+
+# Node / Frontend & Generated UI Code (rebuilt via `just wire` / `just codegen` / `bun run build`)
+node_modules/
+**/dist/
+**/.tanstack/
+**/.vite/
+**/.vite-temp/
+**/.mf/
+**/__mf__temp*/
+**/coverage/
+*.tsbuildinfo
+.pnpm-debug.log*
+bun.lock*
+package-lock.json
+platform/web/src/generated/
+platform/web/src/graphql/generated.ts
+platform/web/src/routeTree.gen.ts
+frontend/src/routeTree.gen.ts
+**/*.gen.ts
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# AI
+graphify-out/

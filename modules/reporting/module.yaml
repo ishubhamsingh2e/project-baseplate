@@ -1,0 +1,16 @@
+id: reporting
+name: Reporting
+version: 0.1.0
+sdk: 1
+permissions:
+  - key: reporting.view
+    description: View saved SQL reports, preview outputs, and inspect export run history
+  - key: reporting.sql.execute
+    description: Author, edit, test, and delete read-only SQL reports
+  - key: reporting.templates.manage
+    description: Upload, edit, and delete DOCX, ODT, and Typst report templates
+  - key: reporting.export
+    description: Trigger background report exports and downloads
+subscribes: []
+requires: []
+schedules: []

@@ -1,0 +1,316 @@
+@import "tailwindcss";
+@source "./**/*.{ts,tsx}";
+@source "../../../web/src/**/*.{ts,tsx}";
+@source "../../../modules/*/web/src/**/*.{ts,tsx}";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "./styles/fonts.css";
+@import "./styles/theme.css";
+@import "./styles/colors.css";
+@import "./styles/motion.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--app-font-sans);
+  --font-mono: var(--app-font-mono);
+  --font-heading: var(--app-font-heading);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-icon: var(--icon);
+  --color-icon-muted: var(--icon-muted);
+  --color-icon-subtle: var(--icon-subtle);
+  --color-icon-primary: var(--icon-primary);
+  --color-icon-on-primary: var(--icon-on-primary);
+  --color-icon-success: var(--icon-success);
+  --color-icon-warning: var(--icon-warning);
+  --color-icon-danger: var(--icon-danger);
+  --color-icon-info: var(--icon-info);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-success-container: var(--success-container);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-container: var(--warning-container);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+  --color-info-container: var(--info-container);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-danger-container: var(--danger-container);
+  --color-surface-elevated: var(--surface-elevated);
+  --color-surface-sunken: var(--surface-sunken);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+  --animate-ext-pop-in: ext-pop-in 0.1s ease-out both;
+  --animate-ext-tooltip-in: ext-pop-in 0.15s ease-out both;
+  --animate-ext-tooltip-out: ext-pop-out 0.15s ease-in both;
+  --animate-rte-bubble-pop-in: rte-bubble-pop-in 180ms ease-out forwards;
+  --animate-rte-toolbar-fade: rte-toolbar-fade linear both;
+  --animate-ext-table-pop-in: ext-table-pop-in 0.18s
+    cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  --animate-motion-enter: motion-enter
+    var(--motion-duration-long1) var(--motion-easing-emphasized-decelerate)
+    both;
+  --animate-motion-exit: motion-exit
+    var(--motion-duration-short4) var(--motion-easing-emphasized-accelerate)
+    both;
+  --animate-motion-shared-axis-x: motion-shared-axis-x
+    var(--motion-duration-medium2) var(--motion-easing-emphasized) both;
+  --animate-motion-shared-axis-y: motion-shared-axis-y
+    var(--motion-duration-medium2) var(--motion-easing-emphasized) both;
+  --animate-motion-shared-axis-z: motion-shared-axis-z
+    var(--motion-duration-medium2) var(--motion-easing-emphasized) both;
+  --animate-motion-fade-through: motion-fade-through
+    var(--motion-duration-medium2) var(--motion-easing-emphasized) both;
+  --animate-motion-fade-in: motion-fade-in
+    var(--motion-duration-short3) var(--motion-easing-standard-decelerate)
+    both;
+  --animate-page-enter: page-enter
+    var(--motion-duration-medium2)
+    var(--motion-easing-emphasized-decelerate) both;
+  @keyframes page-enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes motion-enter {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+  @keyframes motion-exit {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-8px) scale(0.98);
+    }
+  }
+  @keyframes motion-shared-axis-x {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  @keyframes motion-shared-axis-y {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  @keyframes motion-shared-axis-z {
+    from {
+      opacity: 0;
+      transform: scale(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes motion-fade-through {
+    0% {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  @keyframes motion-fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes ext-pop-in {
+    from {
+      opacity: 0;
+      translate: var(--ext-slide-x, 0) var(--ext-slide-y, -0.5rem);
+      scale: 0.95;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  @keyframes ext-pop-out {
+    from {
+      opacity: 1;
+      scale: 1;
+    }
+    to {
+      opacity: 0;
+      scale: 0.95;
+    }
+  }
+  @keyframes rte-bubble-pop-in {
+    0% {
+      opacity: 0;
+      transform: scale(0.98) translateY(4px);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+  @keyframes rte-toolbar-fade {
+    from {
+      --rte-toolbar-fade-start: 0px;
+      --rte-toolbar-fade-end: 1.5rem;
+    }
+    10%,
+    90% {
+      --rte-toolbar-fade-start: 1.5rem;
+      --rte-toolbar-fade-end: 1.5rem;
+    }
+    to {
+      --rte-toolbar-fade-start: 1.5rem;
+      --rte-toolbar-fade-end: 0px;
+    }
+  }
+  @keyframes ext-table-pop-in {
+    from {
+      opacity: 0;
+      scale: 0.9;
+    }
+    to {
+      opacity: 1;
+      scale: 1;
+    }
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(
+        in oklab,
+        var(--muted-foreground) 35%,
+        transparent
+      )
+      transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    border-radius: 9999px;
+    background: color-mix(in oklab, var(--muted-foreground) 28%, transparent);
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: color-mix(in oklab, var(--muted-foreground) 52%, transparent);
+  }
+  ::selection {
+    @apply bg-primary text-primary-foreground;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    @apply font-sans;
+  }
+}
+@property --rte-toolbar-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --rte-toolbar-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* Smooth accordion height interpolation for Base UI CollapsiblePanel */
+[data-slot="collapsible-content"] {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  opacity: 1;
+  transition:
+    height 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-slot="collapsible-content"][data-starting-style],
+[data-slot="collapsible-content"][data-ending-style] {
+  height: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="collapsible-content"] {
+    transition: none;
+  }
+  .animate-page-enter {
+    animation: none;
+  }
+}

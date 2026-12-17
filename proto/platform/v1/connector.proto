@@ -1,0 +1,113 @@
+syntax = "proto3";
+
+package platform.v1;
+
+option go_package = "github.com/project-baseplate/baseplate/sdk/go/gen/platform/v1;platformv1";
+
+service ConnectorService {
+  rpc Manifest(ConnectorManifestRequest) returns (ConnectorManifestResponse);
+  rpc Test(ConnectorTestRequest) returns (ConnectorTestResponse);
+  rpc SendEmail(ConnectorEmailRequest) returns (ConnectorEmailResponse);
+  rpc PutObject(stream PutObjectRequest) returns (PutObjectResponse);
+  rpc OpenObject(OpenObjectRequest) returns (stream OpenObjectChunk);
+  rpc DeleteObject(DeleteObjectRequest) returns (DeleteObjectResponse);
+  rpc SignedURL(SignedURLRequest) returns (SignedURLResponse);
+  rpc SendMessage(ConnectorMessageRequest) returns (ConnectorMessageResponse);
+  rpc Invoke(ConnectorInvokeRequest) returns (ConnectorInvokeResponse);
+}
+
+message ConnectorManifestRequest {}
+
+message ConnectorManifestResponse {
+  string id = 1;
+  string version = 2;
+  int32 sdk_version = 3;
+  repeated string provides = 4;
+  repeated string network = 5;
+  bytes settings_schema_json = 6;
+}
+
+message ConnectorTestRequest {
+  bytes settings_json = 1;
+}
+
+message ConnectorTestResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+message ConnectorEmailRequest {
+  bytes settings_json = 1;
+  string to = 2;
+  string subject = 3;
+  string html = 4;
+  string text = 5;
+}
+
+message ConnectorEmailResponse {
+  string provider_id = 1;
+}
+
+message PutObjectRequest {
+  bytes settings_json = 1;
+  string key = 2;
+  string content_type = 3;
+  bytes chunk = 4;
+}
+
+message PutObjectResponse {
+  string key = 1;
+  int64 bytes_written = 2;
+}
+
+message OpenObjectRequest {
+  bytes settings_json = 1;
+  string key = 2;
+}
+
+message OpenObjectChunk {
+  bytes chunk = 1;
+}
+
+message DeleteObjectRequest {
+  bytes settings_json = 1;
+  string key = 2;
+}
+
+message DeleteObjectResponse {
+  bool deleted = 1;
+}
+
+message SignedURLRequest {
+  bytes settings_json = 1;
+  string key = 2;
+  int64 ttl_seconds = 3;
+}
+
+message SignedURLResponse {
+  string url = 1;
+}
+
+message ConnectorMessageRequest {
+  bytes settings_json = 1;
+  string channel = 2; // sms | push | chat
+  string recipient = 3;
+  string title = 4;
+  string body = 5;
+  bytes metadata_json = 6;
+}
+
+message ConnectorMessageResponse {
+  string provider_id = 1;
+}
+
+message ConnectorInvokeRequest {
+  bytes settings_json = 1;
+  string capability = 2;
+  string operation = 3;
+  bytes payload_json = 4;
+}
+
+message ConnectorInvokeResponse {
+  bytes result_json = 1;
+}
