@@ -35,20 +35,41 @@ input AuthPolicyInput {
 
 type AuthProvider {
   id: ID!
+  slug: String!
   kind: String!
   name: String!
+  category: String!
+  protocol: String!
   issuerUrl: String!
+  authorizationUrl: String!
+  tokenUrl: String!
+  userinfoUrl: String!
+  scopes: String!
   clientId: String!
   enabled: Boolean!
+  autoProvision: Boolean!
+  defaultRoleId: String
+  configured: Boolean!
+  isPreset: Boolean!
+  setupHint: String!
+  callbackPath: String!
 }
 
 input AuthProviderInput {
+  slug: String
   kind: String!
   name: String!
-  issuerUrl: String!
+  protocol: String!
+  issuerUrl: String
+  authorizationUrl: String
+  tokenUrl: String
+  userinfoUrl: String
+  scopes: String
   clientId: String!
   clientSecret: String
   enabled: Boolean!
+  autoProvision: Boolean
+  defaultRoleId: String
 }
 
 type PermissionView {
@@ -244,43 +265,9 @@ input ReleaseRecordInput {
   releaseNotes: String
 }
 
-type ConnectorView {
-  id: ID!
-  name: String!
-  version: String!
-  source: String!
-  provides: [String!]!
-  settingsSchemaJson: String!
-}
-
-type ConnectionView {
-  id: ID!
-  connectorId: String!
-  capability: String!
-  name: String!
-  region: String!
-  settingsJson: String!
-  isDefault: Boolean!
-  fallbackConnectionId: String!
-  enabled: Boolean!
-  createdAt: String!
-}
-
 type ConnectionTestResult {
   ok: Boolean!
   message: String!
-}
-
-input ConnectionInput {
-  id: ID
-  connectorId: String!
-  capability: String!
-  name: String!
-  region: String
-  settingsJson: String!
-  isDefault: Boolean!
-  fallbackConnectionId: String
-  enabled: Boolean!
 }
 
 type LogArchiveEntry {
@@ -384,8 +371,6 @@ type Query {
   myNotifications(filter: String, limit: Int): [NotificationEntry!]!
   unreadNotificationCount: Int!
   releaseHistory(targetKind: String, targetId: String, limit: Int): [ReleaseRecordView!]!
-  connectors: [ConnectorView!]!
-  connections: [ConnectionView!]!
 }
 
 type Mutation {
@@ -393,6 +378,8 @@ type Mutation {
   toggleModule(id: ID!, enabled: Boolean!): Boolean!
   updateAuthPolicy(input: AuthPolicyInput!): Boolean!
   createAuthProvider(input: AuthProviderInput!): AuthProvider!
+  upsertAuthProvider(input: AuthProviderInput!): AuthProvider!
+  testAuthProvider(input: AuthProviderInput!): ConnectionTestResult!
   updateAuthProvider(id: ID!, input: AuthProviderInput!): Boolean!
   deleteAuthProvider(id: ID!): Boolean!
   createRole(input: RoleInput!): RoleRecord!
@@ -416,7 +403,4 @@ type Mutation {
   deleteNotification(id: ID!): Boolean!
   recordRelease(input: ReleaseRecordInput!): ReleaseRecordView!
   rollbackRelease(id: ID!): ReleaseRecordView!
-  saveConnection(input: ConnectionInput!): ConnectionView!
-  deleteConnection(id: ID!): Boolean!
-  testConnection(connectorId: ID!, settingsJson: String!): ConnectionTestResult!
 }

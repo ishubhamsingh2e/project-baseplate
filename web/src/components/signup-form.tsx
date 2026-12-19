@@ -2,14 +2,13 @@ import * as React from "react";
 import { Link } from "react-router";
 import {
   Button,
-  CompanyIcon,
   Field,
   FieldDescription,
-  FieldSeparator,
   FormEngine,
   toast,
   type FormFieldConfig,
 } from "@platform/ui";
+import { SSOProviderButtons } from "./sso-providers";
 
 interface SignupValues {
   name: string;
@@ -107,28 +106,16 @@ export function SignupForm({ className }: { className?: string }) {
               {isSubmitting ? "Creating account..." : "Create Account"}
             </Button>
           </Field>
-          <FieldSeparator>Or continue with</FieldSeparator>
-          <Field>
-            <Button
-              variant="outline"
-              type="button"
-              onClick={() =>
-                toast.info("GitHub SSO is not configured for this workspace.")
-              }
+          <SSOProviderButtons />
+          <FieldDescription className="text-center">
+            Already have an account?{" "}
+            <Link
+              to="/login"
+              className="text-foreground underline underline-offset-4 hover:text-primary"
             >
-              <CompanyIcon name="github" size={16} />
-              Sign up with GitHub
-            </Button>
-            <FieldDescription className="text-center">
-              Already have an account?{" "}
-              <Link
-                to="/login"
-                className="text-foreground underline underline-offset-4 hover:text-primary"
-              >
-                Sign in
-              </Link>
-            </FieldDescription>
-          </Field>
+              Sign in
+            </Link>
+          </FieldDescription>
         </div>
       )}
     />

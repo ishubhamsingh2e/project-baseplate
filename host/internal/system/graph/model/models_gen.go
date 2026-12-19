@@ -40,60 +40,47 @@ type AuthPolicyInput struct {
 }
 
 type AuthProvider struct {
-	ID        string `json:"id"`
-	Kind      string `json:"kind"`
-	Name      string `json:"name"`
-	IssuerURL string `json:"issuerUrl"`
-	ClientID  string `json:"clientId"`
-	Enabled   bool   `json:"enabled"`
+	ID               string  `json:"id"`
+	Slug             string  `json:"slug"`
+	Kind             string  `json:"kind"`
+	Name             string  `json:"name"`
+	Category         string  `json:"category"`
+	Protocol         string  `json:"protocol"`
+	IssuerURL        string  `json:"issuerUrl"`
+	AuthorizationURL string  `json:"authorizationUrl"`
+	TokenURL         string  `json:"tokenUrl"`
+	UserinfoURL      string  `json:"userinfoUrl"`
+	Scopes           string  `json:"scopes"`
+	ClientID         string  `json:"clientId"`
+	Enabled          bool    `json:"enabled"`
+	AutoProvision    bool    `json:"autoProvision"`
+	DefaultRoleID    *string `json:"defaultRoleId,omitempty"`
+	Configured       bool    `json:"configured"`
+	IsPreset         bool    `json:"isPreset"`
+	SetupHint        string  `json:"setupHint"`
+	CallbackPath     string  `json:"callbackPath"`
 }
 
 type AuthProviderInput struct {
-	Kind         string  `json:"kind"`
-	Name         string  `json:"name"`
-	IssuerURL    string  `json:"issuerUrl"`
-	ClientID     string  `json:"clientId"`
-	ClientSecret *string `json:"clientSecret,omitempty"`
-	Enabled      bool    `json:"enabled"`
-}
-
-type ConnectionInput struct {
-	ID                   *string `json:"id,omitempty"`
-	ConnectorID          string  `json:"connectorId"`
-	Capability           string  `json:"capability"`
-	Name                 string  `json:"name"`
-	Region               *string `json:"region,omitempty"`
-	SettingsJSON         string  `json:"settingsJson"`
-	IsDefault            bool    `json:"isDefault"`
-	FallbackConnectionID *string `json:"fallbackConnectionId,omitempty"`
-	Enabled              bool    `json:"enabled"`
+	Slug             *string `json:"slug,omitempty"`
+	Kind             string  `json:"kind"`
+	Name             string  `json:"name"`
+	Protocol         string  `json:"protocol"`
+	IssuerURL        *string `json:"issuerUrl,omitempty"`
+	AuthorizationURL *string `json:"authorizationUrl,omitempty"`
+	TokenURL         *string `json:"tokenUrl,omitempty"`
+	UserinfoURL      *string `json:"userinfoUrl,omitempty"`
+	Scopes           *string `json:"scopes,omitempty"`
+	ClientID         string  `json:"clientId"`
+	ClientSecret     *string `json:"clientSecret,omitempty"`
+	Enabled          bool    `json:"enabled"`
+	AutoProvision    *bool   `json:"autoProvision,omitempty"`
+	DefaultRoleID    *string `json:"defaultRoleId,omitempty"`
 }
 
 type ConnectionTestResult struct {
 	Ok      bool   `json:"ok"`
 	Message string `json:"message"`
-}
-
-type ConnectionView struct {
-	ID                   string `json:"id"`
-	ConnectorID          string `json:"connectorId"`
-	Capability           string `json:"capability"`
-	Name                 string `json:"name"`
-	Region               string `json:"region"`
-	SettingsJSON         string `json:"settingsJson"`
-	IsDefault            bool   `json:"isDefault"`
-	FallbackConnectionID string `json:"fallbackConnectionId"`
-	Enabled              bool   `json:"enabled"`
-	CreatedAt            string `json:"createdAt"`
-}
-
-type ConnectorView struct {
-	ID                 string   `json:"id"`
-	Name               string   `json:"name"`
-	Version            string   `json:"version"`
-	Source             string   `json:"source"`
-	Provides           []string `json:"provides"`
-	SettingsSchemaJSON string   `json:"settingsSchemaJson"`
 }
 
 type CreateUserInput struct {

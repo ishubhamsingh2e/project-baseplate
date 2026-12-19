@@ -1,7 +1,10 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { SettingsFormPage } from "../components/SettingsFormPage";
 import { systemGraphQL, type AuthPolicy } from "../api";
+import { PUBLIC_AUTH_POLICY_QUERY_KEY } from "../../lib/auth-policy";
 
 export function AuthPoliciesPage() {
+  const queryClient = useQueryClient();
   return (
     <SettingsFormPage<AuthPolicy>
       title="Authentication Policies"
@@ -23,14 +26,18 @@ export function AuthPoliciesPage() {
         );
         return res.authPolicy;
       }}
-      save={(payload) =>
-        systemGraphQL(
+      save={async (payload) => {
+        const res = await systemGraphQL(
           `mutation UpdateAuthPolicy($input: AuthPolicyInput!) {
             updateAuthPolicy(input: $input)
           }`,
           { input: payload },
-        )
-      }
+        );
+        await queryClient.invalidateQueries({
+          queryKey: PUBLIC_AUTH_POLICY_QUERY_KEY,
+        });
+        return res;
+      }}
       writePermission="auth.policies.write"
       buildFieldsets={(_data, canWrite) => [
         {

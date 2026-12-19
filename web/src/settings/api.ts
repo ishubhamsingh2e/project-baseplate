@@ -42,12 +42,25 @@ export interface AuthPolicy {
 
 export interface AuthProvider {
   id: string;
+  slug: string;
   kind: string;
   name: string;
+  category: string;
+  protocol: string;
   issuerUrl: string;
+  authorizationUrl: string;
+  tokenUrl: string;
+  userinfoUrl: string;
+  scopes: string;
   clientId: string;
   clientSecret?: string;
   enabled: boolean;
+  autoProvision: boolean;
+  defaultRoleId?: string | null;
+  configured: boolean;
+  isPreset: boolean;
+  setupHint?: string;
+  callbackPath?: string;
 }
 
 export interface PermissionSpec {
@@ -252,26 +265,4 @@ export interface ReleaseRecordView {
   installedBy: string;
   installedAt: string;
   rolledBackAt: string | null;
-}
-
-export interface ConnectorView {
-  id: string;
-  name: string;
-  version: string;
-  source: "builtin" | "plugin";
-  provides: string[];
-  settingsSchemaJson: string;
-}
-
-export interface ConnectionView {
-  id: string;
-  connectorId: string;
-  capability: string;
-  name: string;
-  region: string;
-  settingsJson: string;
-  isDefault: boolean;
-  fallbackConnectionId: string;
-  enabled: boolean;
-  createdAt: string;
 }

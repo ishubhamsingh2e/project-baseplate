@@ -2,35 +2,169 @@ import * as React from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AppIcon,
-  Badge,
   Button,
   CompanyIcon,
-  DockedSidePanel,
-  DockedSidePanelBody,
-  DockedSidePanelDescription,
-  DockedSidePanelHeader,
-  DockedSidePanelTitle,
-  FormEngine,
   type ColumnDef,
   type FilterDefinition,
-  type FormFieldConfig,
 } from "@platform/ui";
 import { useCan } from "@platform/web-sdk";
-import { PlusCircle, Trash } from "@phosphor-icons/react";
+import {
+  ArrowCounterClockwise,
+  PlusCircle,
+  Trash,
+} from "@phosphor-icons/react";
 import { SettingsTablePage } from "../components/SettingsTablePage";
-import { systemGraphQL, type AuthProvider } from "../api";
+import { AuthProviderSidePanel } from "../components/AuthProviderSidePanel";
+import {
+  PROTOCOL_OPTIONS,
+  PROVIDER_CATEGORY_OPTIONS,
+  PROVIDER_KIND_OPTIONS,
+} from "../components/auth-provider-options";
+import { systemGraphQL, type AuthProvider, type RoleRecord } from "../api";
 
-const PROVIDER_KIND_OPTIONS = [
-  { label: "GitHub OAuth", value: "github" },
-  { label: "Google OAuth", value: "google" },
-  { label: "Microsoft Entra ID", value: "microsoft" },
-  { label: "Generic OIDC", value: "oidc" },
-];
+function providerIconName(kind: string): string {
+  switch (kind) {
+    case "microsoft-entra":
+      return "microsoft";
+    case "google-workspace":
+      return "google";
+    case "aws-iam":
+    case "amazon-cognito":
+    case "amazon":
+      return "aws";
+    default:
+      return kind;
+  }
+}
 
 const PROVIDER_FILTERS: FilterDefinition[] = [
-  { id: "kind", type: "select", label: "Provider Kind", options: PROVIDER_KIND_OPTIONS },
-  { id: "enabled", type: "boolean", label: "Status", trueLabel: "Enabled only" },
+  {
+    id: "category",
+    type: "select",
+    label: "Category",
+    options: PROVIDER_CATEGORY_OPTIONS,
+  },
+  {
+    id: "kind",
+    type: "select",
+    label: "Provider",
+    options: PROVIDER_KIND_OPTIONS,
+  },
+  {
+    id: "protocol",
+    type: "select",
+    label: "Protocol",
+    options: PROTOCOL_OPTIONS,
+  },
+  {
+    id: "enabled",
+    type: "boolean",
+    label: "Status",
+    trueLabel: "Enabled only",
+  },
 ];
+
+const EMPTY_PROVIDERS: AuthProvider[] = [];
+const EMPTY_ROLES: RoleRecord[] = [];
+
+function buildAuthProviderColumns(
+  canWrite: boolean,
+  onDelete: (id: string) => void,
+): ColumnDef<AuthProvider>[] {
+  return [
+    {
+      accessorKey: "name",
+      header: "Provider",
+      cell: ({ row }) => (
+        <div className="flex items-center gap-2">
+          <CompanyIcon name={providerIconName(row.original.kind)} size={16} />
+          <span className="font-medium text-foreground">
+            {row.original.name}
+          </span>
+        </div>
+      ),
+    },
+    {
+      accessorKey: "category",
+      header: "Category",
+      cell: ({ row }) => (
+        <span className="text-xs text-muted-foreground">
+          {row.original.category}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "protocol",
+      header: "Protocol",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs uppercase text-muted-foreground">
+          {row.original.protocol}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "clientId",
+      header: "Client ID",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs text-muted-foreground">
+          {row.original.clientId || "Not configured"}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "enabled",
+      header: "Status",
+      cell: ({ row }) => {
+        const isActive = row.original.enabled && row.original.configured;
+        return (
+          <span
+            className={
+              isActive
+                ? "text-xs font-medium text-emerald-600 dark:text-emerald-400"
+                : "text-xs text-muted-foreground"
+            }
+          >
+            {isActive ? "Enabled" : "Disabled"}
+          </span>
+        );
+      },
+    },
+    {
+      id: "actions",
+      header: "",
+      cell: ({ row }) => {
+        const canResetOrDelete =
+          canWrite && (!row.original.isPreset || row.original.configured);
+        if (!canResetOrDelete) return null;
+        return (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label={
+              row.original.isPreset ? "Reset preset" : "Delete provider"
+            }
+            title={
+              row.original.isPreset
+                ? "Reset to default disabled"
+                : "Delete provider"
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(row.original.id);
+            }}
+          >
+            <AppIcon
+              icon={row.original.isPreset ? ArrowCounterClockwise : Trash}
+              size="sm"
+              color="muted"
+            />
+          </Button>
+        );
+      },
+    },
+  ];
+}
 
 export function AuthProvidersPage() {
   const canWrite = useCan("auth.providers.write");
@@ -38,18 +172,22 @@ export function AuthProvidersPage() {
   const [editing, setEditing] = React.useState<AuthProvider | null>(null);
   const [isNew, setIsNew] = React.useState(false);
 
-  const { data = [], isLoading, error, refetch, isFetching } = useQuery({
+  const {
+    data = EMPTY_PROVIDERS,
+    isLoading,
+    error,
+    refetch,
+    isFetching,
+  } = useQuery({
     queryKey: ["system", "auth-providers"],
     queryFn: async () => {
       const res = await systemGraphQL<{ authProviders: AuthProvider[] }>(
         `query AuthProviders {
           authProviders {
-            id
-            kind
-            name
-            issuerUrl
-            clientId
-            enabled
+            id slug kind name category protocol
+            issuerUrl authorizationUrl tokenUrl userinfoUrl scopes
+            clientId enabled autoProvision defaultRoleId
+            configured isPreset setupHint callbackPath
           }
         }`,
       );
@@ -57,22 +195,44 @@ export function AuthProvidersPage() {
     },
   });
 
+  const { data: roles = EMPTY_ROLES } = useQuery({
+    queryKey: ["system", "roles-options"],
+    queryFn: async () => {
+      const res = await systemGraphQL<{ roles: RoleRecord[] }>(
+        `query RolesForAuthProviders { roles { id name } }`,
+      );
+      return res.roles;
+    },
+    enabled: canWrite,
+  });
+
+  const roleOptions = React.useMemo(
+    () => roles.map((r) => ({ label: r.name, value: r.id })),
+    [roles],
+  );
+
   const saveMutation = useMutation({
     mutationFn: (payload: AuthProvider) => {
       const input = {
+        slug: payload.slug || undefined,
         kind: payload.kind,
         name: payload.name,
-        issuerUrl: payload.issuerUrl,
+        protocol: payload.protocol || "oidc",
+        issuerUrl: payload.issuerUrl || "",
+        authorizationUrl: payload.authorizationUrl || "",
+        tokenUrl: payload.tokenUrl || "",
+        userinfoUrl: payload.userinfoUrl || "",
+        scopes: payload.scopes || "",
         clientId: payload.clientId,
-        clientSecret: payload.clientSecret ?? null,
+        clientSecret: payload.clientSecret || undefined,
         enabled: payload.enabled,
+        autoProvision: Boolean(payload.autoProvision),
+        defaultRoleId: payload.defaultRoleId || undefined,
       };
-      if (isNew) {
+      if (isNew || payload.id.startsWith("preset:")) {
         return systemGraphQL(
-          `mutation CreateAuthProvider($input: AuthProviderInput!) {
-            createAuthProvider(input: $input) {
-              id
-            }
+          `mutation UpsertAuthProvider($input: AuthProviderInput!) {
+            upsertAuthProvider(input: $input) { id }
           }`,
           { input },
         );
@@ -88,8 +248,39 @@ export function AuthProvidersPage() {
       void queryClient.invalidateQueries({
         queryKey: ["system", "auth-providers"],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["auth", "ssoProviders"],
+      });
       setEditing(null);
       setIsNew(false);
+    },
+  });
+
+  const testMutation = useMutation({
+    mutationFn: async (payload: AuthProvider) => {
+      const res = await systemGraphQL<{
+        testAuthProvider: { ok: boolean; message: string };
+      }>(
+        `mutation TestAuthProvider($input: AuthProviderInput!) {
+          testAuthProvider(input: $input) { ok message }
+        }`,
+        {
+          input: {
+            slug: payload.slug || undefined,
+            kind: payload.kind,
+            name: payload.name,
+            protocol: payload.protocol || "oidc",
+            issuerUrl: payload.issuerUrl || "",
+            authorizationUrl: payload.authorizationUrl || "",
+            tokenUrl: payload.tokenUrl || "",
+            userinfoUrl: payload.userinfoUrl || "",
+            scopes: payload.scopes || "",
+            clientId: payload.clientId,
+            enabled: false,
+          },
+        },
+      );
+      return res.testAuthProvider;
     },
   });
 
@@ -105,227 +296,91 @@ export function AuthProvidersPage() {
       void queryClient.invalidateQueries({
         queryKey: ["system", "auth-providers"],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ["auth", "ssoProviders"],
+      });
     },
   });
 
-  const columns: ColumnDef<AuthProvider>[] = [
-    {
-      accessorKey: "name",
-      header: "Provider",
-      cell: ({ row }) => (
-        <div className="flex items-center gap-2">
-          <CompanyIcon name={row.original.kind} size={16} />
-          <span className="font-medium text-foreground">
-            {row.original.name}
-          </span>
-        </div>
-      ),
-    },
-    {
-      accessorKey: "kind",
-      header: "Kind",
-      cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono text-[11px]">
-          {row.original.kind}
-        </Badge>
-      ),
-    },
-    {
-      accessorKey: "clientId",
-      header: "Client ID",
-      cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
-          {row.original.clientId || "—"}
-        </span>
-      ),
-    },
-    {
-      accessorKey: "enabled",
-      header: "Status",
-      cell: ({ row }) => (
-        <Badge variant={row.original.enabled ? "default" : "secondary"}>
-          {row.original.enabled ? "Enabled" : "Disabled"}
-        </Badge>
-      ),
-    },
-    {
-      id: "actions",
-      header: "",
-      cell: ({ row }) =>
-        canWrite ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Delete"
-            onClick={(e) => {
-              e.stopPropagation();
-              deleteMutation.mutate(row.original.id);
-            }}
-          >
-            <AppIcon icon={Trash} size="sm" color="muted" />
-          </Button>
-        ) : null,
-    },
-  ];
-
-  const fields: FormFieldConfig<AuthProvider>[] = [
-    {
-      name: "kind",
-      label: "Provider Type",
-      type: "select",
-      options: PROVIDER_KIND_OPTIONS,
-      disabled: !canWrite,
-      validation: { required: true },
-    },
-    {
-      name: "name",
-      label: "Display Name",
-      type: "text",
-      placeholder: "Corporate GitHub",
-      disabled: !canWrite,
-      validation: { required: "Display name is required." },
-    },
-    {
-      name: "issuerUrl",
-      label: "Issuer / Discovery URL",
-      type: "url",
-      placeholder: "https://accounts.google.com",
-      disabled: !canWrite,
-    },
-    {
-      name: "clientId",
-      label: "Client ID",
-      type: "text",
-      disabled: !canWrite,
-      validation: { required: "Client ID is required." },
-    },
-    {
-      name: "clientSecret",
-      label: "Client Secret",
-      type: "password",
-      disabled: !canWrite,
-    },
-    {
-      name: "enabled",
-      label: "Enabled",
-      type: "switch",
-      disabled: !canWrite,
-    },
-  ];
+  const columns = React.useMemo(
+    () => buildAuthProviderColumns(canWrite, (id) => deleteMutation.mutate(id)),
+    [canWrite, deleteMutation],
+  );
 
   return (
-    <>
-      <SettingsTablePage<AuthProvider>
-        title="Identity Providers"
-        description="Configure OAuth 2.0 and OIDC single sign-on providers"
-        data={data}
-        columns={columns}
-        filters={PROVIDER_FILTERS}
-        getRowId={(r) => r.id}
-        isLoading={isLoading}
-        isError={Boolean(error)}
-        errorMessage={error instanceof Error ? error.message : undefined}
-        onRefresh={() => void refetch()}
-        isRefreshing={isFetching}
-        searchPlaceholder="Search providers..."
-        onRowClick={(row) => {
-          setIsNew(false);
-          setEditing(row);
-        }}
-        primaryAction={
-          canWrite
-            ? {
-                label: "Add",
-                icon: (
-                  <AppIcon
-                    icon={PlusCircle}
-                    size="sm"
-                    weight="fill"
-                    color="inherit"
-                  />
-                ),
-                onClick: () => {
-                  setIsNew(true);
-                  setEditing({
-                    id: "",
-                    kind: "github",
-                    name: "",
-                    issuerUrl: "",
-                    clientId: "",
-                    clientSecret: "",
-                    enabled: true,
-                  });
-                },
-              }
-            : undefined
-        }
-        sidePanelOpen={Boolean(editing)}
-        sidePanel={
-          <DockedSidePanel>
-            <DockedSidePanelHeader
-              onClose={() => {
-                setEditing(null);
-                setIsNew(false);
-              }}
-            >
-              <DockedSidePanelTitle>
-                {isNew
-                  ? "Add Identity Provider"
-                  : (editing?.name ?? "Provider")}
-              </DockedSidePanelTitle>
-              <DockedSidePanelDescription>
-                OAuth / OIDC client credentials and status
-              </DockedSidePanelDescription>
-            </DockedSidePanelHeader>
-            <DockedSidePanelBody className="p-4">
-              {editing && (
-                <FormEngine<any, AuthProvider>
-                  key={editing.id || "new"}
-                  fields={fields}
-                  defaultValues={editing}
-                  view="plain"
-                  orientation="vertical"
-                  density="compact"
-                  syncWithUrl={false}
-                  onSubmit={async ({ data: values }) => {
-                    if (!canWrite) return;
-                    await saveMutation.mutateAsync({ ...values, id: editing.id });
-                  }}
-                  footer={({ isSubmitting }) =>
-                    canWrite ? (
-                      <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEditing(null);
-                            setIsNew(false);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={isSubmitting || saveMutation.isPending}
-                        >
-                          {saveMutation.isPending
-                            ? "Saving..."
-                            : isNew
-                              ? "Save"
-                              : "Update"}
-                        </Button>
-                      </div>
-                    ) : null
-                  }
+    <SettingsTablePage<AuthProvider>
+      title="Identity Providers"
+      description="Enable major OAuth 2.0 & OIDC vendors on click or add custom providers"
+      data={data}
+      columns={columns}
+      filters={PROVIDER_FILTERS}
+      getRowId={(r) => r.id}
+      enableSelection={false}
+      isLoading={isLoading}
+      isError={Boolean(error)}
+      errorMessage={error instanceof Error ? error.message : undefined}
+      onRefresh={() => void refetch()}
+      isRefreshing={isFetching}
+      searchPlaceholder="Search providers..."
+      onRowClick={(row) => {
+        setIsNew(false);
+        setEditing(row);
+      }}
+      primaryAction={
+        canWrite
+          ? {
+              label: "Add Custom",
+              icon: (
+                <AppIcon
+                  icon={PlusCircle}
+                  size="sm"
+                  weight="fill"
+                  color="inherit"
                 />
-              )}
-            </DockedSidePanelBody>
-          </DockedSidePanel>
-        }
-      />
-    </>
+              ),
+              onClick: () => {
+                setIsNew(true);
+                setEditing({
+                  id: "",
+                  slug: "",
+                  kind: "oidc",
+                  name: "",
+                  category: "Custom",
+                  protocol: "oidc",
+                  issuerUrl: "",
+                  authorizationUrl: "",
+                  tokenUrl: "",
+                  userinfoUrl: "",
+                  scopes: "openid email profile",
+                  clientId: "",
+                  clientSecret: "",
+                  enabled: true,
+                  autoProvision: false,
+                  defaultRoleId: "",
+                  configured: false,
+                  isPreset: false,
+                });
+              },
+            }
+          : undefined
+      }
+      sidePanelOpen={Boolean(editing)}
+      sidePanel={
+        <AuthProviderSidePanel
+          editing={editing}
+          isNew={isNew}
+          canWrite={canWrite}
+          roleOptions={roleOptions}
+          isPending={saveMutation.isPending}
+          isTesting={testMutation.isPending}
+          onClose={() => {
+            setEditing(null);
+            setIsNew(false);
+          }}
+          onSave={(values) => saveMutation.mutateAsync(values)}
+          onTest={(values) => testMutation.mutateAsync(values)}
+        />
+      }
+    />
   );
 }

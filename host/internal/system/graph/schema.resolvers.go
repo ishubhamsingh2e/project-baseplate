@@ -32,6 +32,16 @@ func (r *mutationResolver) CreateAuthProvider(ctx context.Context, input model.A
 	return r.Backend.CreateAuthProvider(ctx, input)
 }
 
+// UpsertAuthProvider is the resolver for the upsertAuthProvider field.
+func (r *mutationResolver) UpsertAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error) {
+	return r.Backend.UpsertAuthProvider(ctx, input)
+}
+
+// TestAuthProvider is the resolver for the testAuthProvider field.
+func (r *mutationResolver) TestAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.ConnectionTestResult, error) {
+	return r.Backend.TestAuthProvider(ctx, input)
+}
+
 // UpdateAuthProvider is the resolver for the updateAuthProvider field.
 func (r *mutationResolver) UpdateAuthProvider(ctx context.Context, id string, input model.AuthProviderInput) (bool, error) {
 	return r.Backend.UpdateAuthProvider(ctx, id, input)
@@ -147,21 +157,6 @@ func (r *mutationResolver) RollbackRelease(ctx context.Context, id string) (*mod
 	return r.Backend.RollbackRelease(ctx, id)
 }
 
-// SaveConnection is the resolver for the saveConnection field.
-func (r *mutationResolver) SaveConnection(ctx context.Context, input model.ConnectionInput) (*model.ConnectionView, error) {
-	return r.Backend.SaveConnection(ctx, input)
-}
-
-// DeleteConnection is the resolver for the deleteConnection field.
-func (r *mutationResolver) DeleteConnection(ctx context.Context, id string) (bool, error) {
-	return r.Backend.DeleteConnection(ctx, id)
-}
-
-// TestConnection is the resolver for the testConnection field.
-func (r *mutationResolver) TestConnection(ctx context.Context, connectorID string, settingsJSON string) (*model.ConnectionTestResult, error) {
-	return r.Backend.TestConnection(ctx, connectorID, settingsJSON)
-}
-
 // ReadyModules is the resolver for the readyModules field.
 func (r *queryResolver) ReadyModules(ctx context.Context) ([]*model.ReadyModule, error) {
 	return r.Backend.ReadyModules(ctx)
@@ -267,16 +262,6 @@ func (r *queryResolver) ReleaseHistory(ctx context.Context, targetKind *string, 
 	return r.Backend.ReleaseHistory(ctx, targetKind, targetID, limit)
 }
 
-// Connectors is the resolver for the connectors field.
-func (r *queryResolver) Connectors(ctx context.Context) ([]*model.ConnectorView, error) {
-	return r.Backend.Connectors(ctx)
-}
-
-// Connections is the resolver for the connections field.
-func (r *queryResolver) Connections(ctx context.Context) ([]*model.ConnectionView, error) {
-	return r.Backend.Connections(ctx)
-}
-
 // Mutation returns generated.MutationResolver implementation.
 func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResolver{r} }
 
@@ -287,3 +272,27 @@ type (
 	mutationResolver struct{ *Resolver }
 	queryResolver    struct{ *Resolver }
 )
+
+// !!! WARNING !!!
+// The code below was going to be deleted when updating resolvers. It has been copied here so you have
+// one last chance to move it out of harms way if you want. There are two reasons this happens:
+//  - When renaming or deleting a resolver the old code will be put in here. You can safely delete
+//    it when you're done.
+//  - You have helper methods in this file. Move them out to keep these resolver files clean.
+/*
+	func (r *mutationResolver) SaveConnection(ctx context.Context, input model.ConnectionInput) (*model.ConnectionView, error) {
+	return r.Backend.SaveConnection(ctx, input)
+}
+func (r *mutationResolver) DeleteConnection(ctx context.Context, id string) (bool, error) {
+	return r.Backend.DeleteConnection(ctx, id)
+}
+func (r *mutationResolver) TestConnection(ctx context.Context, connectorID string, settingsJSON string) (*model.ConnectionTestResult, error) {
+	return r.Backend.TestConnection(ctx, connectorID, settingsJSON)
+}
+func (r *queryResolver) Connectors(ctx context.Context) ([]*model.ConnectorView, error) {
+	return r.Backend.Connectors(ctx)
+}
+func (r *queryResolver) Connections(ctx context.Context) ([]*model.ConnectionView, error) {
+	return r.Backend.Connections(ctx)
+}
+*/

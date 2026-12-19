@@ -64,39 +64,30 @@ type ComplexityRoot struct {
 	}
 
 	AuthProvider struct {
-		ClientID  func(childComplexity int) int
-		Enabled   func(childComplexity int) int
-		ID        func(childComplexity int) int
-		IssuerURL func(childComplexity int) int
-		Kind      func(childComplexity int) int
-		Name      func(childComplexity int) int
+		AuthorizationURL func(childComplexity int) int
+		AutoProvision    func(childComplexity int) int
+		CallbackPath     func(childComplexity int) int
+		Category         func(childComplexity int) int
+		ClientID         func(childComplexity int) int
+		Configured       func(childComplexity int) int
+		DefaultRoleID    func(childComplexity int) int
+		Enabled          func(childComplexity int) int
+		ID               func(childComplexity int) int
+		IsPreset         func(childComplexity int) int
+		IssuerURL        func(childComplexity int) int
+		Kind             func(childComplexity int) int
+		Name             func(childComplexity int) int
+		Protocol         func(childComplexity int) int
+		Scopes           func(childComplexity int) int
+		SetupHint        func(childComplexity int) int
+		Slug             func(childComplexity int) int
+		TokenURL         func(childComplexity int) int
+		UserinfoURL      func(childComplexity int) int
 	}
 
 	ConnectionTestResult struct {
 		Message func(childComplexity int) int
 		Ok      func(childComplexity int) int
-	}
-
-	ConnectionView struct {
-		Capability           func(childComplexity int) int
-		ConnectorID          func(childComplexity int) int
-		CreatedAt            func(childComplexity int) int
-		Enabled              func(childComplexity int) int
-		FallbackConnectionID func(childComplexity int) int
-		ID                   func(childComplexity int) int
-		IsDefault            func(childComplexity int) int
-		Name                 func(childComplexity int) int
-		Region               func(childComplexity int) int
-		SettingsJSON         func(childComplexity int) int
-	}
-
-	ConnectorView struct {
-		ID                 func(childComplexity int) int
-		Name               func(childComplexity int) int
-		Provides           func(childComplexity int) int
-		SettingsSchemaJSON func(childComplexity int) int
-		Source             func(childComplexity int) int
-		Version            func(childComplexity int) int
 	}
 
 	GraphQLArgDoc struct {
@@ -174,7 +165,6 @@ type ComplexityRoot struct {
 		CreateUser               func(childComplexity int, input model.CreateUserInput) int
 		CreateWebhook            func(childComplexity int, input model.WebhookInput) int
 		DeleteAuthProvider       func(childComplexity int, id string) int
-		DeleteConnection         func(childComplexity int, id string) int
 		DeleteNotification       func(childComplexity int, id string) int
 		DeleteRole               func(childComplexity int, id string) int
 		DeleteScheduledTask      func(childComplexity int, id string) int
@@ -185,9 +175,8 @@ type ComplexityRoot struct {
 		RecordRelease            func(childComplexity int, input model.ReleaseRecordInput) int
 		RollbackRelease          func(childComplexity int, id string) int
 		RunScheduledTaskNow      func(childComplexity int, id string) int
-		SaveConnection           func(childComplexity int, input model.ConnectionInput) int
 		SetUserRoles             func(childComplexity int, userID string, roleIds []string) int
-		TestConnection           func(childComplexity int, connectorID string, settingsJSON string) int
+		TestAuthProvider         func(childComplexity int, input model.AuthProviderInput) int
 		ToggleModule             func(childComplexity int, id string, enabled bool) int
 		ToggleNotificationStar   func(childComplexity int, id string) int
 		ToggleScheduledTask      func(childComplexity int, id string, enabled bool) int
@@ -198,6 +187,7 @@ type ComplexityRoot struct {
 		UpdateSettings           func(childComplexity int, namespace string, data string) int
 		UpdateUser               func(childComplexity int, id string, input model.UpdateUserInput) int
 		UpdateWebhook            func(childComplexity int, id string, input model.WebhookInput) int
+		UpsertAuthProvider       func(childComplexity int, input model.AuthProviderInput) int
 		UpsertScheduledTask      func(childComplexity int, input model.ScheduledTaskInput) int
 	}
 
@@ -235,8 +225,6 @@ type ComplexityRoot struct {
 		AuditLogsPage           func(childComplexity int, table *string, operation *string, search *string, from *string, to *string, limit *int, beforeID *string) int
 		AuthPolicy              func(childComplexity int) int
 		AuthProviders           func(childComplexity int) int
-		Connections             func(childComplexity int) int
-		Connectors              func(childComplexity int) int
 		GraphqlDocs             func(childComplexity int) int
 		JobsStatus              func(childComplexity int) int
 		LogArchives             func(childComplexity int, limit *int) int
@@ -374,6 +362,8 @@ type MutationResolver interface {
 	ToggleModule(ctx context.Context, id string, enabled bool) (bool, error)
 	UpdateAuthPolicy(ctx context.Context, input model.AuthPolicyInput) (bool, error)
 	CreateAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error)
+	UpsertAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error)
+	TestAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.ConnectionTestResult, error)
 	UpdateAuthProvider(ctx context.Context, id string, input model.AuthProviderInput) (bool, error)
 	DeleteAuthProvider(ctx context.Context, id string) (bool, error)
 	CreateRole(ctx context.Context, input model.RoleInput) (*model.RoleRecord, error)
@@ -397,9 +387,6 @@ type MutationResolver interface {
 	DeleteNotification(ctx context.Context, id string) (bool, error)
 	RecordRelease(ctx context.Context, input model.ReleaseRecordInput) (*model.ReleaseRecordView, error)
 	RollbackRelease(ctx context.Context, id string) (*model.ReleaseRecordView, error)
-	SaveConnection(ctx context.Context, input model.ConnectionInput) (*model.ConnectionView, error)
-	DeleteConnection(ctx context.Context, id string) (bool, error)
-	TestConnection(ctx context.Context, connectorID string, settingsJSON string) (*model.ConnectionTestResult, error)
 }
 type QueryResolver interface {
 	ReadyModules(ctx context.Context) ([]*model.ReadyModule, error)
@@ -423,8 +410,6 @@ type QueryResolver interface {
 	MyNotifications(ctx context.Context, filter *string, limit *int) ([]*model.NotificationEntry, error)
 	UnreadNotificationCount(ctx context.Context) (int, error)
 	ReleaseHistory(ctx context.Context, targetKind *string, targetID *string, limit *int) ([]*model.ReleaseRecordView, error)
-	Connectors(ctx context.Context) ([]*model.ConnectorView, error)
-	Connections(ctx context.Context) ([]*model.ConnectionView, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -556,12 +541,48 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AuthPolicy.SessionMaxHours(childComplexity), true
 
+	case "AuthProvider.authorizationUrl":
+		if e.ComplexityRoot.AuthProvider.AuthorizationURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.AuthorizationURL(childComplexity), true
+	case "AuthProvider.autoProvision":
+		if e.ComplexityRoot.AuthProvider.AutoProvision == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.AutoProvision(childComplexity), true
+	case "AuthProvider.callbackPath":
+		if e.ComplexityRoot.AuthProvider.CallbackPath == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.CallbackPath(childComplexity), true
+	case "AuthProvider.category":
+		if e.ComplexityRoot.AuthProvider.Category == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.Category(childComplexity), true
 	case "AuthProvider.clientId":
 		if e.ComplexityRoot.AuthProvider.ClientID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.AuthProvider.ClientID(childComplexity), true
+	case "AuthProvider.configured":
+		if e.ComplexityRoot.AuthProvider.Configured == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.Configured(childComplexity), true
+	case "AuthProvider.defaultRoleId":
+		if e.ComplexityRoot.AuthProvider.DefaultRoleID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.DefaultRoleID(childComplexity), true
 	case "AuthProvider.enabled":
 		if e.ComplexityRoot.AuthProvider.Enabled == nil {
 			break
@@ -574,6 +595,12 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AuthProvider.ID(childComplexity), true
+	case "AuthProvider.isPreset":
+		if e.ComplexityRoot.AuthProvider.IsPreset == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.IsPreset(childComplexity), true
 	case "AuthProvider.issuerUrl":
 		if e.ComplexityRoot.AuthProvider.IssuerURL == nil {
 			break
@@ -592,6 +619,42 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AuthProvider.Name(childComplexity), true
+	case "AuthProvider.protocol":
+		if e.ComplexityRoot.AuthProvider.Protocol == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.Protocol(childComplexity), true
+	case "AuthProvider.scopes":
+		if e.ComplexityRoot.AuthProvider.Scopes == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.Scopes(childComplexity), true
+	case "AuthProvider.setupHint":
+		if e.ComplexityRoot.AuthProvider.SetupHint == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.SetupHint(childComplexity), true
+	case "AuthProvider.slug":
+		if e.ComplexityRoot.AuthProvider.Slug == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.Slug(childComplexity), true
+	case "AuthProvider.tokenUrl":
+		if e.ComplexityRoot.AuthProvider.TokenURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.TokenURL(childComplexity), true
+	case "AuthProvider.userinfoUrl":
+		if e.ComplexityRoot.AuthProvider.UserinfoURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthProvider.UserinfoURL(childComplexity), true
 
 	case "ConnectionTestResult.message":
 		if e.ComplexityRoot.ConnectionTestResult.Message == nil {
@@ -605,104 +668,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.ConnectionTestResult.Ok(childComplexity), true
-
-	case "ConnectionView.capability":
-		if e.ComplexityRoot.ConnectionView.Capability == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.Capability(childComplexity), true
-	case "ConnectionView.connectorId":
-		if e.ComplexityRoot.ConnectionView.ConnectorID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.ConnectorID(childComplexity), true
-	case "ConnectionView.createdAt":
-		if e.ComplexityRoot.ConnectionView.CreatedAt == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.CreatedAt(childComplexity), true
-	case "ConnectionView.enabled":
-		if e.ComplexityRoot.ConnectionView.Enabled == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.Enabled(childComplexity), true
-	case "ConnectionView.fallbackConnectionId":
-		if e.ComplexityRoot.ConnectionView.FallbackConnectionID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.FallbackConnectionID(childComplexity), true
-	case "ConnectionView.id":
-		if e.ComplexityRoot.ConnectionView.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.ID(childComplexity), true
-	case "ConnectionView.isDefault":
-		if e.ComplexityRoot.ConnectionView.IsDefault == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.IsDefault(childComplexity), true
-	case "ConnectionView.name":
-		if e.ComplexityRoot.ConnectionView.Name == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.Name(childComplexity), true
-	case "ConnectionView.region":
-		if e.ComplexityRoot.ConnectionView.Region == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.Region(childComplexity), true
-	case "ConnectionView.settingsJson":
-		if e.ComplexityRoot.ConnectionView.SettingsJSON == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectionView.SettingsJSON(childComplexity), true
-
-	case "ConnectorView.id":
-		if e.ComplexityRoot.ConnectorView.ID == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectorView.ID(childComplexity), true
-	case "ConnectorView.name":
-		if e.ComplexityRoot.ConnectorView.Name == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectorView.Name(childComplexity), true
-	case "ConnectorView.provides":
-		if e.ComplexityRoot.ConnectorView.Provides == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectorView.Provides(childComplexity), true
-	case "ConnectorView.settingsSchemaJson":
-		if e.ComplexityRoot.ConnectorView.SettingsSchemaJSON == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectorView.SettingsSchemaJSON(childComplexity), true
-	case "ConnectorView.source":
-		if e.ComplexityRoot.ConnectorView.Source == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectorView.Source(childComplexity), true
-	case "ConnectorView.version":
-		if e.ComplexityRoot.ConnectorView.Version == nil {
-			break
-		}
-
-		return e.ComplexityRoot.ConnectorView.Version(childComplexity), true
 
 	case "GraphQLArgDoc.defaultValue":
 		if e.ComplexityRoot.GraphQLArgDoc.DefaultValue == nil {
@@ -1037,17 +1002,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.DeleteAuthProvider(childComplexity, args["id"].(string)), true
-	case "Mutation.deleteConnection":
-		if e.ComplexityRoot.Mutation.DeleteConnection == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_deleteConnection_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.DeleteConnection(childComplexity, args["id"].(string)), true
 	case "Mutation.deleteNotification":
 		if e.ComplexityRoot.Mutation.DeleteNotification == nil {
 			break
@@ -1153,17 +1107,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.RunScheduledTaskNow(childComplexity, args["id"].(string)), true
-	case "Mutation.saveConnection":
-		if e.ComplexityRoot.Mutation.SaveConnection == nil {
-			break
-		}
-
-		args, err := ec.field_Mutation_saveConnection_args(ctx, rawArgs)
-		if err != nil {
-			return 0, false
-		}
-
-		return e.ComplexityRoot.Mutation.SaveConnection(childComplexity, args["input"].(model.ConnectionInput)), true
 	case "Mutation.setUserRoles":
 		if e.ComplexityRoot.Mutation.SetUserRoles == nil {
 			break
@@ -1175,17 +1118,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.SetUserRoles(childComplexity, args["userId"].(string), args["roleIds"].([]string)), true
-	case "Mutation.testConnection":
-		if e.ComplexityRoot.Mutation.TestConnection == nil {
+	case "Mutation.testAuthProvider":
+		if e.ComplexityRoot.Mutation.TestAuthProvider == nil {
 			break
 		}
 
-		args, err := ec.field_Mutation_testConnection_args(ctx, rawArgs)
+		args, err := ec.field_Mutation_testAuthProvider_args(ctx, rawArgs)
 		if err != nil {
 			return 0, false
 		}
 
-		return e.ComplexityRoot.Mutation.TestConnection(childComplexity, args["connectorId"].(string), args["settingsJson"].(string)), true
+		return e.ComplexityRoot.Mutation.TestAuthProvider(childComplexity, args["input"].(model.AuthProviderInput)), true
 	case "Mutation.toggleModule":
 		if e.ComplexityRoot.Mutation.ToggleModule == nil {
 			break
@@ -1291,6 +1234,17 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Mutation.UpdateWebhook(childComplexity, args["id"].(string), args["input"].(model.WebhookInput)), true
+	case "Mutation.upsertAuthProvider":
+		if e.ComplexityRoot.Mutation.UpsertAuthProvider == nil {
+			break
+		}
+
+		args, err := ec.field_Mutation_upsertAuthProvider_args(ctx, rawArgs)
+		if err != nil {
+			return 0, false
+		}
+
+		return e.ComplexityRoot.Mutation.UpsertAuthProvider(childComplexity, args["input"].(model.AuthProviderInput)), true
 	case "Mutation.upsertScheduledTask":
 		if e.ComplexityRoot.Mutation.UpsertScheduledTask == nil {
 			break
@@ -1460,18 +1414,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Query.AuthProviders(childComplexity), true
-	case "Query.connections":
-		if e.ComplexityRoot.Query.Connections == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Query.Connections(childComplexity), true
-	case "Query.connectors":
-		if e.ComplexityRoot.Query.Connectors == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Query.Connectors(childComplexity), true
 	case "Query.graphqlDocs":
 		if e.ComplexityRoot.Query.GraphqlDocs == nil {
 			break
@@ -2100,7 +2042,6 @@ func (e *executableSchema) Exec(ctx context.Context) graphql.ResponseHandler {
 		return graphql.NewInputUnmarshalerIndex(
 			graphql.NewInputUnmarshaler("AuthPolicyInput", ec.unmarshalInputAuthPolicyInput),
 			graphql.NewInputUnmarshaler("AuthProviderInput", ec.unmarshalInputAuthProviderInput),
-			graphql.NewInputUnmarshaler("ConnectionInput", ec.unmarshalInputConnectionInput),
 			graphql.NewInputUnmarshaler("CreateUserInput", ec.unmarshalInputCreateUserInput),
 			graphql.NewInputUnmarshaler("ReleaseRecordInput", ec.unmarshalInputReleaseRecordInput),
 			graphql.NewInputUnmarshaler("RoleInput", ec.unmarshalInputRoleInput),
@@ -2220,20 +2161,41 @@ input AuthPolicyInput {
 
 type AuthProvider {
   id: ID!
+  slug: String!
   kind: String!
   name: String!
+  category: String!
+  protocol: String!
   issuerUrl: String!
+  authorizationUrl: String!
+  tokenUrl: String!
+  userinfoUrl: String!
+  scopes: String!
   clientId: String!
   enabled: Boolean!
+  autoProvision: Boolean!
+  defaultRoleId: String
+  configured: Boolean!
+  isPreset: Boolean!
+  setupHint: String!
+  callbackPath: String!
 }
 
 input AuthProviderInput {
+  slug: String
   kind: String!
   name: String!
-  issuerUrl: String!
+  protocol: String!
+  issuerUrl: String
+  authorizationUrl: String
+  tokenUrl: String
+  userinfoUrl: String
+  scopes: String
   clientId: String!
   clientSecret: String
   enabled: Boolean!
+  autoProvision: Boolean
+  defaultRoleId: String
 }
 
 type PermissionView {
@@ -2429,43 +2391,9 @@ input ReleaseRecordInput {
   releaseNotes: String
 }
 
-type ConnectorView {
-  id: ID!
-  name: String!
-  version: String!
-  source: String!
-  provides: [String!]!
-  settingsSchemaJson: String!
-}
-
-type ConnectionView {
-  id: ID!
-  connectorId: String!
-  capability: String!
-  name: String!
-  region: String!
-  settingsJson: String!
-  isDefault: Boolean!
-  fallbackConnectionId: String!
-  enabled: Boolean!
-  createdAt: String!
-}
-
 type ConnectionTestResult {
   ok: Boolean!
   message: String!
-}
-
-input ConnectionInput {
-  id: ID
-  connectorId: String!
-  capability: String!
-  name: String!
-  region: String
-  settingsJson: String!
-  isDefault: Boolean!
-  fallbackConnectionId: String
-  enabled: Boolean!
 }
 
 type LogArchiveEntry {
@@ -2569,8 +2497,6 @@ type Query {
   myNotifications(filter: String, limit: Int): [NotificationEntry!]!
   unreadNotificationCount: Int!
   releaseHistory(targetKind: String, targetId: String, limit: Int): [ReleaseRecordView!]!
-  connectors: [ConnectorView!]!
-  connections: [ConnectionView!]!
 }
 
 type Mutation {
@@ -2578,6 +2504,8 @@ type Mutation {
   toggleModule(id: ID!, enabled: Boolean!): Boolean!
   updateAuthPolicy(input: AuthPolicyInput!): Boolean!
   createAuthProvider(input: AuthProviderInput!): AuthProvider!
+  upsertAuthProvider(input: AuthProviderInput!): AuthProvider!
+  testAuthProvider(input: AuthProviderInput!): ConnectionTestResult!
   updateAuthProvider(id: ID!, input: AuthProviderInput!): Boolean!
   deleteAuthProvider(id: ID!): Boolean!
   createRole(input: RoleInput!): RoleRecord!
@@ -2601,9 +2529,6 @@ type Mutation {
   deleteNotification(id: ID!): Boolean!
   recordRelease(input: ReleaseRecordInput!): ReleaseRecordView!
   rollbackRelease(id: ID!): ReleaseRecordView!
-  saveConnection(input: ConnectionInput!): ConnectionView!
-  deleteConnection(id: ID!): Boolean!
-  testConnection(connectorId: ID!, settingsJson: String!): ConnectionTestResult!
 }
 `, BuiltIn: false},
 }
@@ -2671,16 +2596,42 @@ func (ec *executionContext) childFields_AuthProvider(ctx context.Context, field 
 	switch field.Name {
 	case "id":
 		return ec.fieldContext_AuthProvider_id(ctx, field)
+	case "slug":
+		return ec.fieldContext_AuthProvider_slug(ctx, field)
 	case "kind":
 		return ec.fieldContext_AuthProvider_kind(ctx, field)
 	case "name":
 		return ec.fieldContext_AuthProvider_name(ctx, field)
+	case "category":
+		return ec.fieldContext_AuthProvider_category(ctx, field)
+	case "protocol":
+		return ec.fieldContext_AuthProvider_protocol(ctx, field)
 	case "issuerUrl":
 		return ec.fieldContext_AuthProvider_issuerUrl(ctx, field)
+	case "authorizationUrl":
+		return ec.fieldContext_AuthProvider_authorizationUrl(ctx, field)
+	case "tokenUrl":
+		return ec.fieldContext_AuthProvider_tokenUrl(ctx, field)
+	case "userinfoUrl":
+		return ec.fieldContext_AuthProvider_userinfoUrl(ctx, field)
+	case "scopes":
+		return ec.fieldContext_AuthProvider_scopes(ctx, field)
 	case "clientId":
 		return ec.fieldContext_AuthProvider_clientId(ctx, field)
 	case "enabled":
 		return ec.fieldContext_AuthProvider_enabled(ctx, field)
+	case "autoProvision":
+		return ec.fieldContext_AuthProvider_autoProvision(ctx, field)
+	case "defaultRoleId":
+		return ec.fieldContext_AuthProvider_defaultRoleId(ctx, field)
+	case "configured":
+		return ec.fieldContext_AuthProvider_configured(ctx, field)
+	case "isPreset":
+		return ec.fieldContext_AuthProvider_isPreset(ctx, field)
+	case "setupHint":
+		return ec.fieldContext_AuthProvider_setupHint(ctx, field)
+	case "callbackPath":
+		return ec.fieldContext_AuthProvider_callbackPath(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type AuthProvider", field.Name)
 }
@@ -2693,50 +2644,6 @@ func (ec *executionContext) childFields_ConnectionTestResult(ctx context.Context
 		return ec.fieldContext_ConnectionTestResult_message(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type ConnectionTestResult", field.Name)
-}
-
-func (ec *executionContext) childFields_ConnectionView(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ConnectionView_id(ctx, field)
-	case "connectorId":
-		return ec.fieldContext_ConnectionView_connectorId(ctx, field)
-	case "capability":
-		return ec.fieldContext_ConnectionView_capability(ctx, field)
-	case "name":
-		return ec.fieldContext_ConnectionView_name(ctx, field)
-	case "region":
-		return ec.fieldContext_ConnectionView_region(ctx, field)
-	case "settingsJson":
-		return ec.fieldContext_ConnectionView_settingsJson(ctx, field)
-	case "isDefault":
-		return ec.fieldContext_ConnectionView_isDefault(ctx, field)
-	case "fallbackConnectionId":
-		return ec.fieldContext_ConnectionView_fallbackConnectionId(ctx, field)
-	case "enabled":
-		return ec.fieldContext_ConnectionView_enabled(ctx, field)
-	case "createdAt":
-		return ec.fieldContext_ConnectionView_createdAt(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ConnectionView", field.Name)
-}
-
-func (ec *executionContext) childFields_ConnectorView(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-	switch field.Name {
-	case "id":
-		return ec.fieldContext_ConnectorView_id(ctx, field)
-	case "name":
-		return ec.fieldContext_ConnectorView_name(ctx, field)
-	case "version":
-		return ec.fieldContext_ConnectorView_version(ctx, field)
-	case "source":
-		return ec.fieldContext_ConnectorView_source(ctx, field)
-	case "provides":
-		return ec.fieldContext_ConnectorView_provides(ctx, field)
-	case "settingsSchemaJson":
-		return ec.fieldContext_ConnectorView_settingsSchemaJson(ctx, field)
-	}
-	return nil, fmt.Errorf("no field named %q was found under type ConnectorView", field.Name)
 }
 
 func (ec *executionContext) childFields_GraphQLArgDoc(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -3337,20 +3244,6 @@ func (ec *executionContext) field_Mutation_deleteAuthProvider_args(ctx context.C
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_deleteConnection_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "id",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["id"] = arg0
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_deleteNotification_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -3485,20 +3378,6 @@ func (ec *executionContext) field_Mutation_runScheduledTaskNow_args(ctx context.
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_saveConnection_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
-	var err error
-	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
-		func(ctx context.Context, v any) (model.ConnectionInput, error) {
-			return ec.unmarshalNConnectionInput2githubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionInput(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["input"] = arg0
-	return args, nil
-}
-
 func (ec *executionContext) field_Mutation_setUserRoles_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
@@ -3521,25 +3400,17 @@ func (ec *executionContext) field_Mutation_setUserRoles_args(ctx context.Context
 	return args, nil
 }
 
-func (ec *executionContext) field_Mutation_testConnection_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+func (ec *executionContext) field_Mutation_testAuthProvider_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
 	var err error
 	args := map[string]any{}
-	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "connectorId",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNID2string(ctx, v)
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.AuthProviderInput, error) {
+			return ec.unmarshalNAuthProviderInput2githubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐAuthProviderInput(ctx, v)
 		})
 	if err != nil {
 		return nil, err
 	}
-	args["connectorId"] = arg0
-	arg1, err := graphql.ProcessArgField(ctx, rawArgs, "settingsJson",
-		func(ctx context.Context, v any) (string, error) {
-			return ec.unmarshalNString2string(ctx, v)
-		})
-	if err != nil {
-		return nil, err
-	}
-	args["settingsJson"] = arg1
+	args["input"] = arg0
 	return args, nil
 }
 
@@ -3722,6 +3593,20 @@ func (ec *executionContext) field_Mutation_updateWebhook_args(ctx context.Contex
 		return nil, err
 	}
 	args["input"] = arg1
+	return args, nil
+}
+
+func (ec *executionContext) field_Mutation_upsertAuthProvider_args(ctx context.Context, rawArgs map[string]any) (map[string]any, error) {
+	var err error
+	args := map[string]any{}
+	arg0, err := graphql.ProcessArgField(ctx, rawArgs, "input",
+		func(ctx context.Context, v any) (model.AuthProviderInput, error) {
+			return ec.unmarshalNAuthProviderInput2githubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐAuthProviderInput(ctx, v)
+		})
+	if err != nil {
+		return nil, err
+	}
+	args["input"] = arg0
 	return args, nil
 }
 
@@ -4575,6 +4460,29 @@ func (ec *executionContext) fieldContext_AuthProvider_id(_ context.Context, fiel
 	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "ID")
 }
 
+func (ec *executionContext) _AuthProvider_slug(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_slug(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Slug, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_slug(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
 func (ec *executionContext) _AuthProvider_kind(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4621,6 +4529,52 @@ func (ec *executionContext) fieldContext_AuthProvider_name(_ context.Context, fi
 	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
 }
 
+func (ec *executionContext) _AuthProvider_category(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_category(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Category, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_category(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_protocol(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_protocol(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Protocol, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_protocol(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
 func (ec *executionContext) _AuthProvider_issuerUrl(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4641,6 +4595,98 @@ func (ec *executionContext) _AuthProvider_issuerUrl(ctx context.Context, field g
 	)
 }
 func (ec *executionContext) fieldContext_AuthProvider_issuerUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_authorizationUrl(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_authorizationUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AuthorizationURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_authorizationUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_tokenUrl(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_tokenUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TokenURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_tokenUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_userinfoUrl(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_userinfoUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.UserinfoURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_userinfoUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_scopes(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_scopes(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Scopes, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_scopes(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
 }
 
@@ -4690,6 +4736,144 @@ func (ec *executionContext) fieldContext_AuthProvider_enabled(_ context.Context,
 	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "Boolean")
 }
 
+func (ec *executionContext) _AuthProvider_autoProvision(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_autoProvision(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AutoProvision, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_autoProvision(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AuthProvider_defaultRoleId(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_defaultRoleId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DefaultRoleID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_defaultRoleId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_configured(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_configured(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Configured, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_configured(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AuthProvider_isPreset(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_isPreset(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.IsPreset, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_isPreset(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AuthProvider_setupHint(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_setupHint(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.SetupHint, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_setupHint(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthProvider_callbackPath(ctx context.Context, field graphql.CollectedField, obj *model.AuthProvider) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthProvider_callbackPath(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CallbackPath, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthProvider_callbackPath(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthProvider", field, false, false, "String")
+}
+
 func (ec *executionContext) _ConnectionTestResult_ok(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionTestResult) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -4734,374 +4918,6 @@ func (ec *executionContext) _ConnectionTestResult_message(ctx context.Context, f
 }
 func (ec *executionContext) fieldContext_ConnectionTestResult_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("ConnectionTestResult", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_id(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_id(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "ID")
-}
-
-func (ec *executionContext) _ConnectionView_connectorId(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_connectorId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ConnectorID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_connectorId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_capability(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_capability(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Capability, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_capability(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_name(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_name(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Name, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_region(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_region(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Region, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_region(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_settingsJson(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_settingsJson(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.SettingsJSON, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_settingsJson(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_isDefault(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_isDefault(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.IsDefault, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_isDefault(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "Boolean")
-}
-
-func (ec *executionContext) _ConnectionView_fallbackConnectionId(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_fallbackConnectionId(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.FallbackConnectionID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_fallbackConnectionId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectionView_enabled(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_enabled(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Enabled, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_enabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "Boolean")
-}
-
-func (ec *executionContext) _ConnectionView_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.ConnectionView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectionView_createdAt(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.CreatedAt, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectionView_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectionView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectorView_id(ctx context.Context, field graphql.CollectedField, obj *model.ConnectorView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectorView_id(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.ID, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNID2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectorView_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectorView", field, false, false, "ID")
-}
-
-func (ec *executionContext) _ConnectorView_name(ctx context.Context, field graphql.CollectedField, obj *model.ConnectorView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectorView_name(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Name, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectorView_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectorView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectorView_version(ctx context.Context, field graphql.CollectedField, obj *model.ConnectorView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectorView_version(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Version, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectorView_version(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectorView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectorView_source(ctx context.Context, field graphql.CollectedField, obj *model.ConnectorView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectorView_source(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Source, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectorView_source(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectorView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectorView_provides(ctx context.Context, field graphql.CollectedField, obj *model.ConnectorView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectorView_provides(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.Provides, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []string) graphql.Marshaler {
-			return ec.marshalNString2ᚕstringᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectorView_provides(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectorView", field, false, false, "String")
-}
-
-func (ec *executionContext) _ConnectorView_settingsSchemaJson(ctx context.Context, field graphql.CollectedField, obj *model.ConnectorView) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_ConnectorView_settingsSchemaJson(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return obj.SettingsSchemaJSON, nil
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
-			return ec.marshalNString2string(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_ConnectorView_settingsSchemaJson(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("ConnectorView", field, false, false, "String")
 }
 
 func (ec *executionContext) _GraphQLArgDoc_name(ctx context.Context, field graphql.CollectedField, obj *model.GraphQLArgDoc) (ret graphql.Marshaler) {
@@ -6378,6 +6194,94 @@ func (ec *executionContext) fieldContext_Mutation_createAuthProvider(ctx context
 	return fc, nil
 }
 
+func (ec *executionContext) _Mutation_upsertAuthProvider(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_upsertAuthProvider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().UpsertAuthProvider(ctx, fc.Args["input"].(model.AuthProviderInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.AuthProvider) graphql.Marshaler {
+			return ec.marshalNAuthProvider2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐAuthProvider(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_upsertAuthProvider(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_AuthProvider(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_upsertAuthProvider_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Mutation_testAuthProvider(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Mutation_testAuthProvider(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Mutation().TestAuthProvider(ctx, fc.Args["input"].(model.AuthProviderInput))
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.ConnectionTestResult) graphql.Marshaler {
+			return ec.marshalNConnectionTestResult2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionTestResult(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Mutation_testAuthProvider(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Mutation",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ConnectionTestResult(ctx, field)
+		},
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			err = ec.Recover(ctx, r)
+			ec.Error(ctx, err)
+		}
+	}()
+	ctx = graphql.WithFieldContext(ctx, fc)
+	if fc.Args, err = ec.field_Mutation_testAuthProvider_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
+		ec.Error(ctx, err)
+		return fc, err
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Mutation_updateAuthProvider(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -7351,138 +7255,6 @@ func (ec *executionContext) fieldContext_Mutation_rollbackRelease(ctx context.Co
 	}()
 	ctx = graphql.WithFieldContext(ctx, fc)
 	if fc.Args, err = ec.field_Mutation_rollbackRelease_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Mutation_saveConnection(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_saveConnection(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().SaveConnection(ctx, fc.Args["input"].(model.ConnectionInput))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.ConnectionView) graphql.Marshaler {
-			return ec.marshalNConnectionView2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionView(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Mutation_saveConnection(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Mutation",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ConnectionView(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_saveConnection_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Mutation_deleteConnection(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_deleteConnection(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().DeleteConnection(ctx, fc.Args["id"].(string))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
-			return ec.marshalNBoolean2bool(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Mutation_deleteConnection(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Mutation",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return nil, errors.New("field of type Boolean does not have child fields")
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_deleteConnection_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
-		ec.Error(ctx, err)
-		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Mutation_testConnection(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Mutation_testConnection(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			fc := graphql.GetFieldContext(ctx)
-			return ec.Resolvers.Mutation().TestConnection(ctx, fc.Args["connectorId"].(string), fc.Args["settingsJson"].(string))
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v *model.ConnectionTestResult) graphql.Marshaler {
-			return ec.marshalNConnectionTestResult2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionTestResult(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Mutation_testConnection(ctx context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Mutation",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ConnectionTestResult(ctx, field)
-		},
-	}
-	defer func() {
-		if r := recover(); r != nil {
-			err = ec.Recover(ctx, r)
-			ec.Error(ctx, err)
-		}
-	}()
-	ctx = graphql.WithFieldContext(ctx, fc)
-	if fc.Args, err = ec.field_Mutation_testConnection_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
 	}
@@ -8716,70 +8488,6 @@ func (ec *executionContext) fieldContext_Query_releaseHistory(ctx context.Contex
 	if fc.Args, err = ec.field_Query_releaseHistory_args(ctx, field.ArgumentMap(ec.Variables)); err != nil {
 		ec.Error(ctx, err)
 		return fc, err
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Query_connectors(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_connectors(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().Connectors(ctx)
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*model.ConnectorView) graphql.Marshaler {
-			return ec.marshalNConnectorView2ᚕᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectorViewᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_connectors(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ConnectorView(ctx, field)
-		},
-	}
-	return fc, nil
-}
-
-func (ec *executionContext) _Query_connections(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
-	return graphql.ResolveField(
-		ctx,
-		ec.OperationContext,
-		field,
-		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Query_connections(ctx, field)
-		},
-		func(ctx context.Context) (any, error) {
-			return ec.Resolvers.Query().Connections(ctx)
-		},
-		nil,
-		func(ctx context.Context, selections ast.SelectionSet, v []*model.ConnectionView) graphql.Marshaler {
-			return ec.marshalNConnectionView2ᚕᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionViewᚄ(ctx, selections, v)
-		},
-		true,
-		true,
-	)
-}
-func (ec *executionContext) fieldContext_Query_connections(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	fc = &graphql.FieldContext{
-		Object:     "Query",
-		Field:      field,
-		IsMethod:   true,
-		IsResolver: true,
-		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.childFields_ConnectionView(ctx, field)
-		},
 	}
 	return fc, nil
 }
@@ -11840,13 +11548,20 @@ func (ec *executionContext) unmarshalInputAuthProviderInput(ctx context.Context,
 		asMap[k] = v
 	}
 
-	fieldsInOrder := [...]string{"kind", "name", "issuerUrl", "clientId", "clientSecret", "enabled"}
+	fieldsInOrder := [...]string{"slug", "kind", "name", "protocol", "issuerUrl", "authorizationUrl", "tokenUrl", "userinfoUrl", "scopes", "clientId", "clientSecret", "enabled", "autoProvision", "defaultRoleId"}
 	for _, k := range fieldsInOrder {
 		v, ok := asMap[k]
 		if !ok {
 			continue
 		}
 		switch k {
+		case "slug":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("slug"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Slug = data
 		case "kind":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("kind"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -11861,13 +11576,48 @@ func (ec *executionContext) unmarshalInputAuthProviderInput(ctx context.Context,
 				return it, err
 			}
 			it.Name = data
-		case "issuerUrl":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("issuerUrl"))
+		case "protocol":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("protocol"))
 			data, err := ec.unmarshalNString2string(ctx, v)
 			if err != nil {
 				return it, err
 			}
+			it.Protocol = data
+		case "issuerUrl":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("issuerUrl"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
 			it.IssuerURL = data
+		case "authorizationUrl":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("authorizationUrl"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AuthorizationURL = data
+		case "tokenUrl":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("tokenUrl"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.TokenURL = data
+		case "userinfoUrl":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("userinfoUrl"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.UserinfoURL = data
+		case "scopes":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("scopes"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.Scopes = data
 		case "clientId":
 			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("clientId"))
 			data, err := ec.unmarshalNString2string(ctx, v)
@@ -11889,6 +11639,20 @@ func (ec *executionContext) unmarshalInputAuthProviderInput(ctx context.Context,
 				return it, err
 			}
 			it.Enabled = data
+		case "autoProvision":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("autoProvision"))
+			data, err := ec.unmarshalOBoolean2ᚖbool(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.AutoProvision = data
+		case "defaultRoleId":
+			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("defaultRoleId"))
+			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
+			if err != nil {
+				return it, err
+			}
+			it.DefaultRoleID = data
 		}
 	}
 	return it, nil
@@ -11903,104 +11667,6 @@ func (ec *executionContext) unmarshalInputAuthProviderInput(ctx context.Context,
 func UnmarshalAuthProviderInput(ctx context.Context, raw any) (model.AuthProviderInput, error) {
 	var out model.AuthProviderInput
 	err := graphql.UnmarshalNamedInputFromContext(ctx, "AuthProviderInput", raw, &out)
-	return out, err
-}
-
-func (ec *executionContext) unmarshalInputConnectionInput(ctx context.Context, obj any) (model.ConnectionInput, error) {
-	var it model.ConnectionInput
-	if obj == nil {
-		return it, nil
-	}
-
-	asMap := map[string]any{}
-	for k, v := range obj.(map[string]any) {
-		asMap[k] = v
-	}
-
-	fieldsInOrder := [...]string{"id", "connectorId", "capability", "name", "region", "settingsJson", "isDefault", "fallbackConnectionId", "enabled"}
-	for _, k := range fieldsInOrder {
-		v, ok := asMap[k]
-		if !ok {
-			continue
-		}
-		switch k {
-		case "id":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("id"))
-			data, err := ec.unmarshalOID2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ID = data
-		case "connectorId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("connectorId"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.ConnectorID = data
-		case "capability":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("capability"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Capability = data
-		case "name":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("name"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Name = data
-		case "region":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("region"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Region = data
-		case "settingsJson":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("settingsJson"))
-			data, err := ec.unmarshalNString2string(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.SettingsJSON = data
-		case "isDefault":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("isDefault"))
-			data, err := ec.unmarshalNBoolean2bool(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.IsDefault = data
-		case "fallbackConnectionId":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("fallbackConnectionId"))
-			data, err := ec.unmarshalOString2ᚖstring(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.FallbackConnectionID = data
-		case "enabled":
-			ctx := graphql.WithPathContext(ctx, graphql.NewPathWithField("enabled"))
-			data, err := ec.unmarshalNBoolean2bool(ctx, v)
-			if err != nil {
-				return it, err
-			}
-			it.Enabled = data
-		}
-	}
-	return it, nil
-}
-
-// UnmarshalConnectionInput unmarshals raw into the ConnectionInput input type, using the
-// unmarshaler bound to ctx's request. Call it from a resolver to decode an input
-// object that was not passed as a field argument.
-//
-// ctx must come from a gqlgen request; outside one there is no unmarshaler to use
-// and the returned error says so.
-func UnmarshalConnectionInput(ctx context.Context, raw any) (model.ConnectionInput, error) {
-	var out model.ConnectionInput
-	err := graphql.UnmarshalNamedInputFromContext(ctx, "ConnectionInput", raw, &out)
 	return out, err
 }
 
@@ -12615,6 +12281,11 @@ func (ec *executionContext) _AuthProvider(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "slug":
+			out.Values[i] = ec._AuthProvider_slug(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "kind":
 			out.Values[i] = ec._AuthProvider_kind(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -12625,8 +12296,38 @@ func (ec *executionContext) _AuthProvider(ctx context.Context, sel ast.Selection
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "category":
+			out.Values[i] = ec._AuthProvider_category(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "protocol":
+			out.Values[i] = ec._AuthProvider_protocol(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "issuerUrl":
 			out.Values[i] = ec._AuthProvider_issuerUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "authorizationUrl":
+			out.Values[i] = ec._AuthProvider_authorizationUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "tokenUrl":
+			out.Values[i] = ec._AuthProvider_tokenUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "userinfoUrl":
+			out.Values[i] = ec._AuthProvider_userinfoUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scopes":
+			out.Values[i] = ec._AuthProvider_scopes(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -12637,6 +12338,36 @@ func (ec *executionContext) _AuthProvider(ctx context.Context, sel ast.Selection
 			}
 		case "enabled":
 			out.Values[i] = ec._AuthProvider_enabled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "autoProvision":
+			out.Values[i] = ec._AuthProvider_autoProvision(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "defaultRoleId":
+			out.Values[i] = ec._AuthProvider_defaultRoleId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "configured":
+			out.Values[i] = ec._AuthProvider_configured(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "isPreset":
+			out.Values[i] = ec._AuthProvider_isPreset(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "setupHint":
+			out.Values[i] = ec._AuthProvider_setupHint(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "callbackPath":
+			out.Values[i] = ec._AuthProvider_callbackPath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -12675,142 +12406,6 @@ func (ec *executionContext) _ConnectionTestResult(ctx context.Context, sel ast.S
 			}
 		case "message":
 			out.Values[i] = ec._ConnectionTestResult_message(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var connectionViewImplementors = []string{"ConnectionView"}
-
-func (ec *executionContext) _ConnectionView(ctx context.Context, sel ast.SelectionSet, obj *model.ConnectionView) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, connectionViewImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("ConnectionView")
-		case "id":
-			out.Values[i] = ec._ConnectionView_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "connectorId":
-			out.Values[i] = ec._ConnectionView_connectorId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "capability":
-			out.Values[i] = ec._ConnectionView_capability(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "name":
-			out.Values[i] = ec._ConnectionView_name(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "region":
-			out.Values[i] = ec._ConnectionView_region(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "settingsJson":
-			out.Values[i] = ec._ConnectionView_settingsJson(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "isDefault":
-			out.Values[i] = ec._ConnectionView_isDefault(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "fallbackConnectionId":
-			out.Values[i] = ec._ConnectionView_fallbackConnectionId(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "enabled":
-			out.Values[i] = ec._ConnectionView_enabled(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "createdAt":
-			out.Values[i] = ec._ConnectionView_createdAt(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		default:
-			panic("unknown field " + strconv.Quote(field.Name))
-		}
-	}
-	out.Dispatch(ctx)
-	if out.Invalids > 0 {
-		return graphql.Null
-	}
-
-	if n := len(deferred.Defers); n > 0 {
-		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
-		ec.ProcessDeferredGroup(deferred)
-	}
-
-	return out
-}
-
-var connectorViewImplementors = []string{"ConnectorView"}
-
-func (ec *executionContext) _ConnectorView(ctx context.Context, sel ast.SelectionSet, obj *model.ConnectorView) graphql.Marshaler {
-	fields := graphql.CollectFields(ec.OperationContext, sel, connectorViewImplementors)
-
-	out := graphql.NewFieldSet(fields)
-	deferred := graphql.NewDeferredGroup(ctx)
-	for i, field := range fields {
-		switch field.Name {
-		case "__typename":
-			out.Values[i] = graphql.MarshalString("ConnectorView")
-		case "id":
-			out.Values[i] = ec._ConnectorView_id(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "name":
-			out.Values[i] = ec._ConnectorView_name(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "version":
-			out.Values[i] = ec._ConnectorView_version(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "source":
-			out.Values[i] = ec._ConnectorView_source(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "provides":
-			out.Values[i] = ec._ConnectorView_provides(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "settingsSchemaJson":
-			out.Values[i] = ec._ConnectorView_settingsSchemaJson(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -13327,6 +12922,20 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
+		case "upsertAuthProvider":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_upsertAuthProvider(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "testAuthProvider":
+			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
+				return ec._Mutation_testAuthProvider(ctx, field)
+			})
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
 		case "updateAuthProvider":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_updateAuthProvider(ctx, field)
@@ -13484,27 +13093,6 @@ func (ec *executionContext) _Mutation(ctx context.Context, sel ast.SelectionSet)
 		case "rollbackRelease":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Mutation_rollbackRelease(ctx, field)
-			})
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "saveConnection":
-			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_saveConnection(ctx, field)
-			})
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "deleteConnection":
-			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_deleteConnection(ctx, field)
-			})
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
-		case "testConnection":
-			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
-				return ec._Mutation_testConnection(ctx, field)
 			})
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
@@ -13854,18 +13442,6 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				true, true,
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_releaseHistory(ctx, field)
-				})
-		case "connectors":
-			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._Query_connectors(ctx, field)
-				})
-		case "connections":
-			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
-				true, true,
-				func(ctx context.Context) graphql.Marshaler {
-					return ec._Query_connections(ctx, field)
 				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
@@ -15018,65 +14594,12 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 	return res
 }
 
-func (ec *executionContext) unmarshalNConnectionInput2githubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionInput(ctx context.Context, v any) (model.ConnectionInput, error) {
-	res, err := ec.unmarshalInputConnectionInput(ctx, v)
-	return res, graphql.ErrorOnPath(ctx, err)
-}
-
 func (ec *executionContext) marshalNConnectionTestResult2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionTestResult(ctx context.Context, sel ast.SelectionSet, v *model.ConnectionTestResult) graphql.Marshaler {
 	if v == nil {
 		graphql.AddInvalidNullError(ctx, "ConnectionTestResult!")
 		return graphql.Null
 	}
 	return ec._ConnectionTestResult(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNConnectionView2ᚕᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionViewᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ConnectionView) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNConnectionView2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionView(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNConnectionView2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectionView(ctx context.Context, sel ast.SelectionSet, v *model.ConnectionView) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "ConnectionView!")
-		return graphql.Null
-	}
-	return ec._ConnectionView(ctx, sel, v)
-}
-
-func (ec *executionContext) marshalNConnectorView2ᚕᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectorViewᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ConnectorView) graphql.Marshaler {
-	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
-		fc := graphql.GetFieldContext(ctx)
-		fc.Result = &v[i]
-		return ec.marshalNConnectorView2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectorView(ctx, sel, v[i])
-	})
-
-	for _, e := range ret {
-		if e == graphql.Null {
-			return graphql.Null
-		}
-	}
-
-	return ret
-}
-
-func (ec *executionContext) marshalNConnectorView2ᚖgithubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐConnectorView(ctx context.Context, sel ast.SelectionSet, v *model.ConnectorView) graphql.Marshaler {
-	if v == nil {
-		graphql.AddInvalidNullError(ctx, "ConnectorView!")
-		return graphql.Null
-	}
-	return ec._ConnectorView(ctx, sel, v)
 }
 
 func (ec *executionContext) unmarshalNCreateUserInput2githubᚗcomᚋprojectᚑbaseplateᚋbaseplateᚋhostᚋinternalᚋsystemᚋgraphᚋmodelᚐCreateUserInput(ctx context.Context, v any) (model.CreateUserInput, error) {

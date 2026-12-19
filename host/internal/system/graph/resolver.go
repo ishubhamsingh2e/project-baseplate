@@ -17,6 +17,8 @@ type Backend interface {
 	UpdateAuthPolicy(ctx context.Context, input model.AuthPolicyInput) (bool, error)
 	AuthProviders(ctx context.Context) ([]*model.AuthProvider, error)
 	CreateAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error)
+	UpsertAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error)
+	TestAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.ConnectionTestResult, error)
 	UpdateAuthProvider(ctx context.Context, id string, input model.AuthProviderInput) (bool, error)
 	DeleteAuthProvider(ctx context.Context, id string) (bool, error)
 	Permissions(ctx context.Context) ([]*model.PermissionView, error)
@@ -55,11 +57,6 @@ type Backend interface {
 	ReleaseHistory(ctx context.Context, targetKind *string, targetID *string, limit *int) ([]*model.ReleaseRecordView, error)
 	RecordRelease(ctx context.Context, input model.ReleaseRecordInput) (*model.ReleaseRecordView, error)
 	RollbackRelease(ctx context.Context, id string) (*model.ReleaseRecordView, error)
-	Connectors(ctx context.Context) ([]*model.ConnectorView, error)
-	Connections(ctx context.Context) ([]*model.ConnectionView, error)
-	SaveConnection(ctx context.Context, input model.ConnectionInput) (*model.ConnectionView, error)
-	DeleteConnection(ctx context.Context, id string) (bool, error)
-	TestConnection(ctx context.Context, connectorID string, settingsJSON string) (*model.ConnectionTestResult, error)
 }
 
 type Resolver struct {

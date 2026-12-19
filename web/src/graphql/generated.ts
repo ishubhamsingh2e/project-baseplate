@@ -67,20 +67,41 @@ export interface AuthPolicyInput {
 
 export interface AuthProvider {
   id: string;
+  slug: string;
   kind: string;
   name: string;
+  category: string;
+  protocol: string;
   issuerUrl: string;
+  authorizationUrl: string;
+  tokenUrl: string;
+  userinfoUrl: string;
+  scopes: string;
   clientId: string;
   enabled: boolean;
+  autoProvision: boolean;
+  defaultRoleId?: string | null;
+  configured: boolean;
+  isPreset: boolean;
+  setupHint: string;
+  callbackPath: string;
 }
 
 export interface AuthProviderInput {
+  slug?: string | null;
   kind: string;
   name: string;
-  issuerUrl: string;
+  protocol: string;
+  issuerUrl?: string | null;
+  authorizationUrl?: string | null;
+  tokenUrl?: string | null;
+  userinfoUrl?: string | null;
+  scopes?: string | null;
   clientId: string;
   clientSecret?: string | null;
   enabled: boolean;
+  autoProvision?: boolean | null;
+  defaultRoleId?: string | null;
 }
 
 export interface PermissionView {
@@ -106,6 +127,24 @@ export interface RoleInput {
 export interface UserAccessView {
   id: string;
   email: string;
+  userType: string;
+  isSuperAdmin: boolean;
+  isActive: boolean;
+  roleIds: Array<string>;
+}
+
+export interface CreateUserInput {
+  email: string;
+  password: string;
+  userType: string;
+  isSuperAdmin: boolean;
+  isActive: boolean;
+  roleIds: Array<string>;
+}
+
+export interface UpdateUserInput {
+  email: string;
+  password?: string | null;
   userType: string;
   isSuperAdmin: boolean;
   isActive: boolean;
@@ -258,43 +297,9 @@ export interface ReleaseRecordInput {
   releaseNotes?: string | null;
 }
 
-export interface ConnectorView {
-  id: string;
-  name: string;
-  version: string;
-  source: string;
-  provides: Array<string>;
-  settingsSchemaJson: string;
-}
-
-export interface ConnectionView {
-  id: string;
-  connectorId: string;
-  capability: string;
-  name: string;
-  region: string;
-  settingsJson: string;
-  isDefault: boolean;
-  fallbackConnectionId: string;
-  enabled: boolean;
-  createdAt: string;
-}
-
 export interface ConnectionTestResult {
   ok: boolean;
   message: string;
-}
-
-export interface ConnectionInput {
-  id?: string | null;
-  connectorId: string;
-  capability: string;
-  name: string;
-  region?: string | null;
-  settingsJson: string;
-  isDefault: boolean;
-  fallbackConnectionId?: string | null;
-  enabled: boolean;
 }
 
 export interface LogArchiveEntry {
@@ -364,8 +369,6 @@ export interface QueryOperations {
   auditLogsPage: { args: { table?: string | null; operation?: string | null; search?: string | null; from?: string | null; to?: string | null; limit?: number | null; beforeId?: string | null }; result: AuditLogPage };
   authPolicy: { args: Record<string, never>; result: AuthPolicy };
   authProviders: { args: Record<string, never>; result: Array<AuthProvider> };
-  connections: { args: Record<string, never>; result: Array<ConnectionView> };
-  connectors: { args: Record<string, never>; result: Array<ConnectorView> };
   graphqlDocs: { args: Record<string, never>; result: Array<GraphQLModuleDoc> };
   jobsStatus: { args: Record<string, never>; result: JobsStatusResponse };
   logArchives: { args: { limit?: number | null }; result: Array<LogArchiveEntry> };
@@ -389,12 +392,13 @@ export interface QueryOperations {
 export interface MutationOperations {
   createAuthProvider: { args: { input: AuthProviderInput }; result: AuthProvider };
   createRole: { args: { input: RoleInput }; result: RoleRecord };
+  createUser: { args: { input: CreateUserInput }; result: UserAccessView };
   createWebhook: { args: { input: WebhookInput }; result: WebhookEndpoint };
   deleteAuthProvider: { args: { id: string }; result: boolean };
-  deleteConnection: { args: { id: string }; result: boolean };
   deleteNotification: { args: { id: string }; result: boolean };
   deleteRole: { args: { id: string }; result: boolean };
   deleteScheduledTask: { args: { id: string }; result: boolean };
+  deleteUser: { args: { id: string }; result: boolean };
   deleteWebhook: { args: { id: string }; result: boolean };
   login: { args: { input: LoginInput }; result: AuthSessionPayload };
   logout: { args: Record<string, never>; result: LogoutPayload };
@@ -404,9 +408,8 @@ export interface MutationOperations {
   refreshSession: { args: Record<string, never>; result: AuthSessionPayload };
   rollbackRelease: { args: { id: string }; result: ReleaseRecordView };
   runScheduledTaskNow: { args: { id: string }; result: TaskRunView };
-  saveConnection: { args: { input: ConnectionInput }; result: ConnectionView };
   setUserRoles: { args: { userId: string; roleIds: Array<string> }; result: boolean };
-  testConnection: { args: { connectorId: string; settingsJson: string }; result: ConnectionTestResult };
+  testAuthProvider: { args: { input: AuthProviderInput }; result: ConnectionTestResult };
   toggleModule: { args: { id: string; enabled: boolean }; result: boolean };
   toggleNotificationStar: { args: { id: string }; result: boolean };
   toggleScheduledTask: { args: { id: string; enabled: boolean }; result: ScheduledTask };
@@ -415,7 +418,9 @@ export interface MutationOperations {
   updateAuthProvider: { args: { id: string; input: AuthProviderInput }; result: boolean };
   updateRole: { args: { id: string; input: RoleInput }; result: boolean };
   updateSettings: { args: { namespace: string; data: string }; result: boolean };
+  updateUser: { args: { id: string; input: UpdateUserInput }; result: UserAccessView };
   updateWebhook: { args: { id: string; input: WebhookInput }; result: boolean };
+  upsertAuthProvider: { args: { input: AuthProviderInput }; result: AuthProvider };
   upsertScheduledTask: { args: { input: ScheduledTaskInput }; result: ScheduledTask };
   verifyMfa: { args: { input: VerifyMfaInput }; result: AuthSessionPayload };
 }

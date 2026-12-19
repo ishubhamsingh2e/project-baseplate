@@ -1,19 +1,16 @@
 import * as React from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import {
   Button,
-  CompanyIcon,
   Field,
   FieldDescription,
-  FieldSeparator,
   FormEngine,
-  Input,
-  Label,
   toast,
   type FormFieldConfig,
 } from "@platform/ui";
 import { useAuth } from "@platform/web-sdk";
+import { usePublicAuthPolicy } from "../lib/auth-policy";
+import { SSOProviderButtons } from "./sso-providers";
 
 interface LoginValues {
   email: string;
@@ -21,31 +18,16 @@ interface LoginValues {
   rememberMe: boolean;
 }
 
-interface SSOProviderPublic {
-  id: string;
-  kind: string;
-  name: string;
+interface MfaValues {
+  code: string;
 }
-
-const EMPTY_SSO_PROVIDERS: SSOProviderPublic[] = [];
 
 export function LoginForm({ className }: { className?: string }) {
   const { login, verifyMfa } = useAuth();
+  const { data: authPolicy } = usePublicAuthPolicy();
+  const location = useLocation();
+  const redirectTo = (location.state as { from?: string } | null)?.from || "/";
   const [mfaRequired, setMfaRequired] = React.useState(false);
-  const [mfaCode, setMfaCode] = React.useState("");
-  const [mfaSubmitting, setMfaSubmitting] = React.useState(false);
-  const { data: ssoProviders = EMPTY_SSO_PROVIDERS } = useQuery({
-    queryKey: ["auth", "ssoProviders"],
-    queryFn: async () => {
-      const res = await fetch("/api/auth/sso/providers", {
-        credentials: "include",
-      });
-      if (!res.ok) return [];
-      const list = (await res.json()) as unknown;
-      return Array.isArray(list) ? (list as SSOProviderPublic[]) : [];
-    },
-    retry: false,
-  });
 
   const loginFields = React.useMemo<FormFieldConfig<LoginValues>[]>(
     () => [
@@ -91,63 +73,64 @@ export function LoginForm({ className }: { className?: string }) {
     [],
   );
 
+  const mfaFields = React.useMemo<FormFieldConfig<MfaValues>[]>(
+    () => [
+      {
+        name: "code",
+        label: "Verification Code",
+        type: "text",
+        placeholder: "000000",
+        maxLength: 8,
+        required: true,
+        className: "text-center font-mono tracking-widest",
+        validation: {
+          required: "Verification code is required.",
+          minLength: { value: 6, message: "Enter the 6-digit code." },
+        },
+      },
+    ],
+    [],
+  );
+
   if (mfaRequired) {
     return (
-      <form
-        className={className ? `space-y-4 ${className}` : "space-y-4"}
-        onSubmit={async (e) => {
-          e.preventDefault();
-          setMfaSubmitting(true);
-          try {
-            await verifyMfa(mfaCode.trim(), "totp");
-          } catch (err) {
-            toast.error(
-              err instanceof Error ? err.message : "Invalid verification code",
-            );
-          } finally {
-            setMfaSubmitting(false);
-          }
+      <FormEngine<any, MfaValues>
+        fields={mfaFields}
+        defaultValues={{ code: "" }}
+        view="plain"
+        orientation="vertical"
+        density="compact"
+        syncWithUrl={false}
+        showRequiredIndicator={false}
+        className={className}
+        onSubmit={async ({ data }) => {
+          await verifyMfa(data.code.trim(), "totp");
         }}
-      >
-        <div className="flex flex-col items-center gap-1 text-center">
-          <h1 className="text-2xl font-bold text-foreground">
-            Two-Factor Verification
-          </h1>
-          <p className="text-sm text-balance text-muted-foreground">
-            Enter the 6-digit code from your authenticator app
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Label className="text-xs">Verification Code</Label>
-          <Input
-            value={mfaCode}
-            onChange={(e) => setMfaCode(e.target.value)}
-            placeholder="000000"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={8}
-            className="text-center font-mono tracking-widest"
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Button
-            type="submit"
-            disabled={mfaSubmitting || mfaCode.trim().length < 6}
-          >
-            {mfaSubmitting ? "Verifying..." : "Verify Code"}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => {
-              setMfaRequired(false);
-              setMfaCode("");
-            }}
-          >
-            Back to Password Login
-          </Button>
-        </div>
-      </form>
+        header={
+          <div className="flex flex-col items-center gap-1 text-center">
+            <h1 className="text-2xl font-bold text-foreground">
+              Two-Factor Verification
+            </h1>
+            <p className="text-sm text-balance text-muted-foreground">
+              Enter the 6-digit code from your authenticator app
+            </p>
+          </div>
+        }
+        footer={({ isSubmitting }) => (
+          <div className="flex flex-col gap-2">
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? "Verifying..." : "Verify Code"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setMfaRequired(false)}
+            >
+              Back to Password Login
+            </Button>
+          </div>
+        )}
+      />
     );
   }
 
@@ -184,41 +167,8 @@ export function LoginForm({ className }: { className?: string }) {
               {isSubmitting ? "Logging in..." : "Login"}
             </Button>
           </Field>
-          <FieldSeparator>Or continue with</FieldSeparator>
-          <Field>
-            {ssoProviders.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                {ssoProviders.map((p) => (
-                  <Button
-                    key={p.id}
-                    variant="outline"
-                    type="button"
-                    onClick={() => {
-                      window.location.href = `/api/auth/sso/${encodeURIComponent(p.id)}/login`;
-                    }}
-                  >
-                    <CompanyIcon
-                      name={p.kind === "github" ? "github" : "google"}
-                      size={16}
-                    />
-                    <span>Continue with {p.name}</span>
-                  </Button>
-                ))}
-              </div>
-            ) : (
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() =>
-                  toast.info(
-                    "No SSO provider enabled yet — configure one under Settings → Auth Providers.",
-                  )
-                }
-              >
-                <CompanyIcon name="github" size={16} />
-                Login with SSO
-              </Button>
-            )}
+          <SSOProviderButtons redirectTo={redirectTo} />
+          {authPolicy?.allowSelfSignup && (
             <FieldDescription className="text-center">
               Don&apos;t have an account?{" "}
               <Link
@@ -228,7 +178,7 @@ export function LoginForm({ className }: { className?: string }) {
                 Sign up
               </Link>
             </FieldDescription>
-          </Field>
+          )}
         </div>
       )}
     />

@@ -15,7 +15,6 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/google/uuid"
 	"github.com/project-baseplate/baseplate/host/internal/auth"
-	"github.com/project-baseplate/baseplate/host/internal/connectors"
 	"github.com/project-baseplate/baseplate/host/internal/gateway"
 	"github.com/project-baseplate/baseplate/host/internal/platform/logging"
 	"github.com/project-baseplate/baseplate/host/internal/platform/notify"
@@ -477,90 +476,135 @@ func (s *Service) AuthProviders(ctx context.Context) ([]*model.AuthProvider, err
 	if err != nil {
 		return nil, err
 	}
-	if s.pool == nil {
-		s.mu.RLock()
-		list := slices.Clone(s.memProviders[p.TenantID])
-		s.mu.RUnlock()
-		out := make([]*model.AuthProvider, 0, len(list))
-		for _, item := range list {
-			out = append(out, &model.AuthProvider{
-				ID:        item.ID,
-				Kind:      item.Kind,
-				Name:      item.Name,
-				IssuerURL: item.IssuerURL,
-				ClientID:  item.ClientID,
-				Enabled:   item.Enabled,
-			})
-		}
-		return out, nil
-	}
-	rows, err := s.pool.Query(ctx, `
-		SELECT id, kind, name, COALESCE(issuer_url, ''), COALESCE(client_id, ''), enabled
-		FROM platform.auth_providers
-		WHERE tenant_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at DESC`, p.TenantID)
+	saved, err := s.listSavedAuthProviders(ctx, p.TenantID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := []*model.AuthProvider{}
-	for rows.Next() {
-		var ap model.AuthProvider
-		if err := rows.Scan(&ap.ID, &ap.Kind, &ap.Name, &ap.IssuerURL, &ap.ClientID, &ap.Enabled); err == nil {
-			out = append(out, &ap)
-		}
+	return mergePresetsWithSaved(saved), nil
+}
+
+func (s *Service) TestAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.ConnectionTestResult, error) {
+	if _, err := requireAnyPerm(ctx, "auth.providers.read"); err != nil {
+		return nil, err
 	}
-	return out, nil
+	protocol := auth.NormalizeProtocol(input.Protocol)
+	if err := auth.VerifyProviderConfig(
+		ctx,
+		protocol,
+		strOrEmpty(input.IssuerURL),
+		strOrEmpty(input.AuthorizationURL),
+		strOrEmpty(input.TokenURL),
+		strOrEmpty(input.UserinfoURL),
+		input.ClientID,
+	); err != nil {
+		return &model.ConnectionTestResult{Ok: false, Message: err.Error()}, nil
+	}
+	return &model.ConnectionTestResult{
+		Ok:      true,
+		Message: "Provider configuration verified successfully",
+	}, nil
 }
 
 func (s *Service) CreateAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error) {
+	return s.UpsertAuthProvider(ctx, input)
+}
+
+func (s *Service) UpsertAuthProvider(ctx context.Context, input model.AuthProviderInput) (*model.AuthProvider, error) {
 	p, err := requireAnyPerm(ctx, "auth.providers.write")
 	if err != nil {
 		return nil, err
 	}
-	id := uuid.NewString()
-	secret := ""
-	if input.ClientSecret != nil {
-		secret = *input.ClientSecret
+	slug := resolveInputSlug(input)
+	protocol := auth.NormalizeProtocol(input.Protocol)
+	if input.Enabled {
+		if err := auth.VerifyProviderConfig(
+			ctx,
+			protocol,
+			strOrEmpty(input.IssuerURL),
+			strOrEmpty(input.AuthorizationURL),
+			strOrEmpty(input.TokenURL),
+			strOrEmpty(input.UserinfoURL),
+			input.ClientID,
+		); err != nil {
+			return nil, err
+		}
 	}
+	secret := strOrEmpty(input.ClientSecret)
+	preset, isPreset := auth.FindProviderPreset(slug)
+	if !isPreset {
+		preset, isPreset = auth.FindProviderPreset(input.Kind)
+	}
+	rec := AuthProvider{
+		ID:               uuid.NewString(),
+		Slug:             slug,
+		Kind:             input.Kind,
+		Name:             input.Name,
+		Protocol:         protocol,
+		IssuerURL:        strOrEmpty(input.IssuerURL),
+		AuthorizationURL: strOrEmpty(input.AuthorizationURL),
+		TokenURL:         strOrEmpty(input.TokenURL),
+		UserinfoURL:      strOrEmpty(input.UserinfoURL),
+		Scopes:           strOrEmpty(input.Scopes),
+		ClientID:         strings.TrimSpace(input.ClientID),
+		ClientSecret:     secret,
+		Enabled:          input.Enabled,
+		AutoProvision:    boolOrFalse(input.AutoProvision),
+		DefaultRoleID:    strOrEmpty(input.DefaultRoleID),
+	}
+
 	if s.pool == nil {
 		s.mu.Lock()
-		s.memProviders[p.TenantID] = append(s.memProviders[p.TenantID], AuthProvider{
-			ID:           id,
-			Kind:         input.Kind,
-			Name:         input.Name,
-			IssuerURL:    input.IssuerURL,
-			ClientID:     input.ClientID,
-			ClientSecret: secret,
-			Enabled:      input.Enabled,
-		})
+		list := s.memProviders[p.TenantID]
+		updated := false
+		for i := range list {
+			if list[i].Slug == slug {
+				rec.ID = list[i].ID
+				if secret == "" || secret == "********" {
+					rec.ClientSecret = list[i].ClientSecret
+				}
+				list[i] = rec
+				updated = true
+				break
+			}
+		}
+		if !updated {
+			list = append(list, rec)
+		}
+		s.memProviders[p.TenantID] = list
 		s.mu.Unlock()
-		s.recordAudit(ctx, p.TenantID, p.UserID, "platform.auth_providers", "INSERT", id, input.Name)
-		return &model.AuthProvider{
-			ID:        id,
-			Kind:      input.Kind,
-			Name:      input.Name,
-			IssuerURL: input.IssuerURL,
-			ClientID:  input.ClientID,
-			Enabled:   input.Enabled,
-		}, nil
+		s.recordAudit(ctx, p.TenantID, p.UserID, "platform.auth_providers", "UPSERT", rec.ID, rec.Name)
+		return toModelAuthProvider(rec, preset, isPreset), nil
 	}
+
+	var existingID string
+	lookupErr := s.pool.QueryRow(ctx, `
+		SELECT id::text
+		FROM platform.auth_providers
+		WHERE tenant_id = $1 AND slug = $2 AND deleted_at IS NULL
+		LIMIT 1`, p.TenantID, slug).Scan(&existingID)
+	if lookupErr == nil && existingID != "" {
+		rec.ID = existingID
+		if _, err := s.UpdateAuthProvider(ctx, existingID, input); err != nil {
+			return nil, err
+		}
+		return toModelAuthProvider(rec, preset, isPreset), nil
+	}
+
 	if _, err := s.pool.Exec(ctx, `
-		INSERT INTO platform.auth_providers (id, tenant_id, kind, name, issuer_url, client_id, client_secret_enc, enabled)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		id, p.TenantID, input.Kind, input.Name, input.IssuerURL, input.ClientID, secret, input.Enabled,
+		INSERT INTO platform.auth_providers (
+			id, tenant_id, slug, kind, name, protocol,
+			issuer_url, authorization_url, token_url, userinfo_url, scopes,
+			client_id, client_secret_enc, enabled, auto_provision, default_role_id
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, '')::uuid)`,
+		rec.ID, p.TenantID, rec.Slug, rec.Kind, rec.Name, rec.Protocol,
+		rec.IssuerURL, rec.AuthorizationURL, rec.TokenURL, rec.UserinfoURL, rec.Scopes,
+		rec.ClientID, rec.ClientSecret, rec.Enabled, rec.AutoProvision, rec.DefaultRoleID,
 	); err != nil {
 		return nil, err
 	}
-	s.recordAudit(ctx, p.TenantID, p.UserID, "platform.auth_providers", "INSERT", id, input.Name)
-	return &model.AuthProvider{
-		ID:        id,
-		Kind:      input.Kind,
-		Name:      input.Name,
-		IssuerURL: input.IssuerURL,
-		ClientID:  input.ClientID,
-		Enabled:   input.Enabled,
-	}, nil
+	s.recordAudit(ctx, p.TenantID, p.UserID, "platform.auth_providers", "INSERT", rec.ID, rec.Name)
+	return toModelAuthProvider(rec, preset, isPreset), nil
 }
 
 func (s *Service) UpdateAuthProvider(ctx context.Context, id string, input model.AuthProviderInput) (bool, error) {
@@ -568,10 +612,33 @@ func (s *Service) UpdateAuthProvider(ctx context.Context, id string, input model
 	if err != nil {
 		return false, err
 	}
-	secret := ""
-	if input.ClientSecret != nil {
-		secret = *input.ClientSecret
+	if strings.HasPrefix(id, "preset:") {
+		_, err := s.UpsertAuthProvider(ctx, input)
+		return err == nil, err
 	}
+	protocol := auth.NormalizeProtocol(input.Protocol)
+	secret := strOrEmpty(input.ClientSecret)
+	issuerURL := strOrEmpty(input.IssuerURL)
+	authURL := strOrEmpty(input.AuthorizationURL)
+	tokenURL := strOrEmpty(input.TokenURL)
+	userinfoURL := strOrEmpty(input.UserinfoURL)
+	scopes := strOrEmpty(input.Scopes)
+	autoProvision := boolOrFalse(input.AutoProvision)
+	defaultRoleID := strOrEmpty(input.DefaultRoleID)
+	if input.Enabled {
+		if err := auth.VerifyProviderConfig(
+			ctx,
+			protocol,
+			issuerURL,
+			authURL,
+			tokenURL,
+			userinfoURL,
+			input.ClientID,
+		); err != nil {
+			return false, err
+		}
+	}
+
 	if s.pool == nil {
 		s.mu.Lock()
 		list := s.memProviders[p.TenantID]
@@ -581,14 +648,26 @@ func (s *Service) UpdateAuthProvider(ctx context.Context, id string, input model
 				if secret != "" && secret != "********" {
 					kept = secret
 				}
+				slug := list[i].Slug
+				if sSlug := resolveInputSlug(input); sSlug != "" && strOrEmpty(input.Slug) != "" {
+					slug = sSlug
+				}
 				list[i] = AuthProvider{
-					ID:           id,
-					Kind:         input.Kind,
-					Name:         input.Name,
-					IssuerURL:    input.IssuerURL,
-					ClientID:     input.ClientID,
-					ClientSecret: kept,
-					Enabled:      input.Enabled,
+					ID:               id,
+					Slug:             slug,
+					Kind:             input.Kind,
+					Name:             input.Name,
+					Protocol:         protocol,
+					IssuerURL:        issuerURL,
+					AuthorizationURL: authURL,
+					TokenURL:         tokenURL,
+					UserinfoURL:      userinfoURL,
+					Scopes:           scopes,
+					ClientID:         strings.TrimSpace(input.ClientID),
+					ClientSecret:     kept,
+					Enabled:          input.Enabled,
+					AutoProvision:    autoProvision,
+					DefaultRoleID:    defaultRoleID,
 				}
 				break
 			}
@@ -600,18 +679,28 @@ func (s *Service) UpdateAuthProvider(ctx context.Context, id string, input model
 	if secret == "" || secret == "********" {
 		if _, err := s.pool.Exec(ctx, `
 			UPDATE platform.auth_providers
-			SET kind = $3, name = $4, issuer_url = $5, client_id = $6, enabled = $7
+			SET kind = $3, name = $4, protocol = $5,
+			    issuer_url = $6, authorization_url = $7, token_url = $8, userinfo_url = $9, scopes = $10,
+			    client_id = $11, enabled = $12, auto_provision = $13,
+			    default_role_id = NULLIF($14, '')::uuid, updated_at = now()
 			WHERE id = $1 AND tenant_id = $2`,
-			id, p.TenantID, input.Kind, input.Name, input.IssuerURL, input.ClientID, input.Enabled,
+			id, p.TenantID, input.Kind, input.Name, protocol,
+			issuerURL, authURL, tokenURL, userinfoURL, scopes,
+			strings.TrimSpace(input.ClientID), input.Enabled, autoProvision, defaultRoleID,
 		); err != nil {
 			return false, err
 		}
 	} else {
 		if _, err := s.pool.Exec(ctx, `
 			UPDATE platform.auth_providers
-			SET kind = $3, name = $4, issuer_url = $5, client_id = $6, client_secret_enc = $7, enabled = $8
+			SET kind = $3, name = $4, protocol = $5,
+			    issuer_url = $6, authorization_url = $7, token_url = $8, userinfo_url = $9, scopes = $10,
+			    client_id = $11, client_secret_enc = $12, enabled = $13, auto_provision = $14,
+			    default_role_id = NULLIF($15, '')::uuid, updated_at = now()
 			WHERE id = $1 AND tenant_id = $2`,
-			id, p.TenantID, input.Kind, input.Name, input.IssuerURL, input.ClientID, secret, input.Enabled,
+			id, p.TenantID, input.Kind, input.Name, protocol,
+			issuerURL, authURL, tokenURL, userinfoURL, scopes,
+			strings.TrimSpace(input.ClientID), secret, input.Enabled, autoProvision, defaultRoleID,
 		); err != nil {
 			return false, err
 		}
@@ -624,6 +713,9 @@ func (s *Service) DeleteAuthProvider(ctx context.Context, id string) (bool, erro
 	p, err := requireAnyPerm(ctx, "auth.providers.write")
 	if err != nil {
 		return false, err
+	}
+	if strings.HasPrefix(id, "preset:") {
+		return true, nil
 	}
 	if s.pool == nil {
 		s.mu.Lock()
@@ -2173,131 +2265,4 @@ func (s *Service) RollbackRelease(ctx context.Context, id string) (*model.Releas
 		})
 	}
 	return toModelReleaseRecord(rec), nil
-}
-
-func toModelConnection(c connectors.ConnectionRecord) *model.ConnectionView {
-	return &model.ConnectionView{
-		ID:                   c.ID,
-		ConnectorID:          c.ConnectorID,
-		Capability:           c.Capability,
-		Name:                 c.Name,
-		Region:               c.Region,
-		SettingsJSON:         c.SettingsJSON,
-		IsDefault:            c.IsDefault,
-		FallbackConnectionID: c.FallbackConnectionID,
-		Enabled:              c.Enabled,
-		CreatedAt:            c.CreatedAt.Format(time.RFC3339),
-	}
-}
-
-func (s *Service) Connectors(ctx context.Context) ([]*model.ConnectorView, error) {
-	if _, err := requireAnyPerm(ctx, "platform.connections.read"); err != nil {
-		return nil, err
-	}
-	if s.connectors == nil {
-		return []*model.ConnectorView{}, nil
-	}
-	list := s.connectors.ListConnectors()
-	out := make([]*model.ConnectorView, 0, len(list))
-	for _, d := range list {
-		out = append(out, &model.ConnectorView{
-			ID:                 d.ID,
-			Name:               d.Name,
-			Version:            d.Version,
-			Source:             d.Source,
-			Provides:           d.Provides,
-			SettingsSchemaJSON: string(d.SettingsSchemaJSON),
-		})
-	}
-	return out, nil
-}
-
-func (s *Service) Connections(ctx context.Context) ([]*model.ConnectionView, error) {
-	p, err := requireAnyPerm(ctx, "platform.connections.read")
-	if err != nil {
-		return nil, err
-	}
-	if s.connectors == nil {
-		return []*model.ConnectionView{}, nil
-	}
-	list, err := s.connectors.ListConnections(ctx, p.TenantID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]*model.ConnectionView, 0, len(list))
-	for _, c := range list {
-		out = append(out, toModelConnection(c))
-	}
-	return out, nil
-}
-
-func (s *Service) SaveConnection(ctx context.Context, input model.ConnectionInput) (*model.ConnectionView, error) {
-	p, err := requireAnyPerm(ctx, "platform.connections.manage")
-	if err != nil {
-		return nil, err
-	}
-	if s.connectors == nil {
-		return nil, gqlerror.Errorf("connector manager not configured")
-	}
-	var id, region, fb string
-	if input.ID != nil {
-		id = *input.ID
-	}
-	if input.Region != nil {
-		region = *input.Region
-	}
-	if input.FallbackConnectionID != nil {
-		fb = *input.FallbackConnectionID
-	}
-	rec, err := s.connectors.SaveConnection(ctx, p.TenantID, connectors.SaveConnectionInput{
-		ID:                   id,
-		ConnectorID:          input.ConnectorID,
-		Capability:           input.Capability,
-		Name:                 input.Name,
-		Region:               region,
-		SettingsJSON:         input.SettingsJSON,
-		IsDefault:            input.IsDefault,
-		FallbackConnectionID: fb,
-		Enabled:              input.Enabled,
-	})
-	if err != nil {
-		return nil, err
-	}
-	s.recordAudit(ctx, p.TenantID, p.UserID, "platform.connections", "UPSERT", rec.ID, map[string]any{
-		"connectorId": rec.ConnectorID,
-		"capability":  rec.Capability,
-		"isDefault":   rec.IsDefault,
-	})
-	return toModelConnection(rec), nil
-}
-
-func (s *Service) DeleteConnection(ctx context.Context, id string) (bool, error) {
-	p, err := requireAnyPerm(ctx, "platform.connections.manage")
-	if err != nil {
-		return false, err
-	}
-	if s.connectors == nil {
-		return false, nil
-	}
-	ok, err := s.connectors.DeleteConnection(ctx, p.TenantID, id)
-	if err != nil {
-		return false, err
-	}
-	if ok {
-		s.recordAudit(ctx, p.TenantID, p.UserID, "platform.connections", "DELETE", id, nil)
-	}
-	return ok, nil
-}
-
-func (s *Service) TestConnection(ctx context.Context, connectorID string, settingsJSON string) (*model.ConnectionTestResult, error) {
-	if _, err := requireAnyPerm(ctx, "platform.connections.manage"); err != nil {
-		return nil, err
-	}
-	if s.connectors == nil {
-		return &model.ConnectionTestResult{Ok: false, Message: "connector manager not configured"}, nil
-	}
-	if err := s.connectors.TestConnector(ctx, connectorID, json.RawMessage(settingsJSON)); err != nil {
-		return &model.ConnectionTestResult{Ok: false, Message: err.Error()}, nil
-	}
-	return &model.ConnectionTestResult{Ok: true, Message: "Connection verified"}, nil
 }

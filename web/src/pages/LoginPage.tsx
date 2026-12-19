@@ -4,13 +4,15 @@ import { useAuth } from "@platform/web-sdk";
 import { themeConfig } from "@theme-config";
 import { LoginForm } from "../components/login-form";
 import { SignupForm } from "../components/signup-form";
+import { usePublicAuthPolicy } from "../lib/auth-policy";
 
 export function LoginPage({ mode = "login" }: { mode?: "login" | "signup" }) {
   const { loading, user } = useAuth();
+  const { data: authPolicy, isLoading: policyLoading } = usePublicAuthPolicy();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from || "/";
 
-  if (loading) {
+  if (loading || (mode === "signup" && policyLoading)) {
     return (
       <div className="flex h-dvh items-center justify-center bg-background text-sm text-muted-foreground">
         Loading {themeConfig.appName}...
@@ -20,6 +22,10 @@ export function LoginPage({ mode = "login" }: { mode?: "login" | "signup" }) {
 
   if (user) {
     return <Navigate to={from} replace />;
+  }
+
+  if (mode === "signup" && !authPolicy?.allowSelfSignup) {
+    return <Navigate to="/login" replace />;
   }
 
   return (
@@ -40,7 +46,7 @@ export function LoginPage({ mode = "login" }: { mode?: "login" | "signup" }) {
           </div>
         </div>
       </div>
-      <div className="relative hidden border-l border-border bg-muted lg:block p-2" />
+      <div className="relative hidden border-border bg-muted lg:block m-2 rounded-lg" />
     </div>
   );
 }
