@@ -20,22 +20,26 @@ const CLI_COMMANDS: DocsApiRow[] = [
   {
     prop: "bp dev",
     type: "CLI command",
-    description: "Starts host + modules + Vite dev server with hot reload and automatic PostgreSQL migrations.",
+    description:
+      "Starts host + modules + Vite dev server with hot reload and automatic PostgreSQL migrations.",
   },
   {
     prop: "bp gen",
     type: "CLI command",
-    description: "Runs Protobuf, gqlgen, and frontend GraphQL codegen across host and modules.",
+    description:
+      "Runs Protobuf, gqlgen, and frontend GraphQL codegen across host and modules.",
   },
   {
     prop: "bp doctor",
     type: "CLI command",
-    description: "Verifies Go, Node/pnpm, PostgreSQL, Redis, Typst, and local environment prerequisites.",
+    description:
+      "Verifies Go, Node/pnpm, PostgreSQL, Redis, Typst, and local environment prerequisites.",
   },
   {
     prop: "bp scaffold <name>",
     type: "CLI command",
-    description: "Scaffolds a new Go + React module wired into go.work, host registry, and Module Federation.",
+    description:
+      "Scaffolds a new Go + React module wired into go.work, host registry, and Module Federation.",
   },
 ];
 
@@ -43,42 +47,50 @@ const PLATFORM_SUBSYSTEMS: DocsApiRow[] = [
   {
     prop: "Row-Level Security (RLS)",
     type: "013_enable_platform_rls.sql",
-    description: "Enforces tenant_id isolation in PostgreSQL whenever app.tenant_id is set on the connection.",
+    description:
+      "Enforces tenant_id isolation in PostgreSQL whenever app.tenant_id is set on the connection.",
   },
   {
     prop: "Universal Soft-Delete",
     type: "012_platform_soft_delete.sql",
-    description: "Standard deleted_at columns across platform tables with audit trails and recovery safety.",
+    description:
+      "Standard deleted_at columns across platform tables with audit trails and recovery safety.",
   },
   {
     prop: "User Access & Custom Roles",
     type: "Settings -> Security & Access",
-    description: "Create/edit/disable/delete users, reset passwords, and assign custom permission matrices.",
+    description:
+      "Create/edit/disable/delete users, reset passwords, and assign custom permission matrices.",
   },
   {
     prop: "MFA (TOTP) & OIDC SSO",
     type: "014_auth_mfa_sso.sql",
-    description: "Encrypted TOTP enrollment in Personal Settings and OIDC identity provider management.",
+    description:
+      "Encrypted TOTP enrollment in Personal Settings and OIDC identity provider management.",
   },
   {
     prop: "Native Task Scheduler",
     type: "host/internal/platform/scheduler",
-    description: "Cron + interval jobs synced with OS scheduling, tenant isolation, and live Task Runs history.",
+    description:
+      "Cron + interval jobs synced with OS scheduling, tenant isolation, and live Task Runs history.",
   },
   {
     prop: "Structured Logs & Archives",
     type: "host/internal/platform/logging",
-    description: "Infinite-scroll Live Logs, tamper-evident SHA-256 Audit Logs, and S3/local Log Archives.",
+    description:
+      "Infinite-scroll Live Logs, tamper-evident SHA-256 Audit Logs, and S3/local Log Archives.",
   },
   {
     prop: "Routed File Storage",
     type: "host/internal/platform/files",
-    description: "Tenant-scoped uploads routed to local disk or S3-compatible buckets with signed access.",
+    description:
+      "Tenant-scoped uploads routed to local disk or S3-compatible buckets with signed access.",
   },
   {
     prop: "Reporting & Connectors",
     type: "modules/reporting + connectors",
-    description: "Parameterized SQL reports, Typst PDF / DOCX / ODT / CSV / XLSX exports, and scheduled delivery.",
+    description:
+      "Parameterized SQL reports, Typst PDF / DOCX / ODT / CSV / XLSX exports, and scheduled delivery.",
   },
 ];
 
@@ -91,9 +103,10 @@ export function PlatformArchitecturePage() {
       />
 
       <DocsCallout title="Go Modular Monolith + Federated React SPA">
-        The host binary embeds the built React 19 SPA (<code>host/web/dist</code>)
-        via <code>go:embed</code> and supervises isolated Go domain modules over
-        gRPC while exposing a unified GraphQL gateway at <code>/graphql</code>.
+        The host binary embeds the built React 19 SPA (
+        <code>host/web/dist</code>) via <code>go:embed</code> and supervises
+        isolated Go domain modules over gRPC while exposing a unified GraphQL
+        gateway at <code>/graphql</code>.
       </DocsCallout>
 
       <DocsSection

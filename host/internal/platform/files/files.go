@@ -143,3 +143,53 @@ func OpenFromURL(ctx context.Context, storageURL, localDir string, signingKey []
 		baseRoute: "/files/download",
 	}, nil
 }
+
+// TenantStorage adapts a Storage implementation for tenant-scoped gRPC host operations.
+type TenantStorage struct {
+	Backend Storage
+}
+
+// NewTenantStorage wraps a Storage backend (defaulting to LocalStorage when opened via OpenLocal).
+func NewTenantStorage(backend Storage) *TenantStorage {
+	return &TenantStorage{Backend: backend}
+}
+
+func (ts *TenantStorage) PutForTenant(ctx context.Context, _ string, key, contentType string, r io.Reader) (int64, error) {
+	if ts == nil || ts.Backend == nil {
+		return 0, fmt.Errorf("no storage backend configured")
+	}
+	var cw countingReader
+	cw.r = r
+	if err := ts.Backend.Put(ctx, key, &cw, Meta{ContentType: contentType}); err != nil {
+		return 0, err
+	}
+	return cw.n, nil
+}
+
+func (ts *TenantStorage) SignedURLForTenant(ctx context.Context, _ string, key string, ttl time.Duration) (string, error) {
+	if ts == nil || ts.Backend == nil {
+		return "", nil
+	}
+	return ts.Backend.SignedURL(ctx, key, ttl)
+}
+
+func (ts *TenantStorage) DeleteForTenant(ctx context.Context, _ string, key string) (bool, error) {
+	if ts == nil || ts.Backend == nil {
+		return false, nil
+	}
+	if err := ts.Backend.Delete(ctx, key); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+type countingReader struct {
+	r io.Reader
+	n int64
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	return n, err
+}

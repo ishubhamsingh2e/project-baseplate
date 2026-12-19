@@ -5,12 +5,9 @@ import { SystemSettingsPage } from "./pages/SystemSettingsPage";
 import { ModulesSettingsPage } from "./pages/ModulesSettingsPage";
 import { AuthPoliciesPage } from "./pages/AuthPoliciesPage";
 import { AuthProvidersPage } from "./pages/AuthProvidersPage";
-import { ConnectionsSettingsPage } from "./pages/ConnectionsSettingsPage";
 import { RolesPermissionsPage } from "./pages/RolesPermissionsPage";
 import { UserAccessPage } from "./pages/UserAccessPage";
-import { NotificationsSettingsPage } from "./pages/NotificationsSettingsPage";
 import { WebhooksSettingsPage } from "./pages/WebhooksSettingsPage";
-import { StorageSettingsPage } from "./pages/StorageSettingsPage";
 import { ReportingSettingsPage } from "./pages/ReportingSettingsPage";
 import { AuditLogPage } from "./pages/AuditLogPage";
 import { JobsStatusPage } from "./pages/JobsStatusPage";
@@ -81,34 +78,10 @@ export const settingsRoutes: RouteObject[] = [
     ),
   },
   {
-    path: "services/notifications",
-    element: (
-      <RequirePermission permission="platform.notifications.manage">
-        <NotificationsSettingsPage />
-      </RequirePermission>
-    ),
-  },
-  {
     path: "services/webhooks",
     element: (
       <RequirePermission permission="platform.webhooks.manage">
         <WebhooksSettingsPage />
-      </RequirePermission>
-    ),
-  },
-  {
-    path: "services/connections",
-    element: (
-      <RequirePermission permission="platform.connections.read">
-        <ConnectionsSettingsPage />
-      </RequirePermission>
-    ),
-  },
-  {
-    path: "services/storage",
-    element: (
-      <RequirePermission permission="platform.files.manage">
-        <StorageSettingsPage />
       </RequirePermission>
     ),
   },

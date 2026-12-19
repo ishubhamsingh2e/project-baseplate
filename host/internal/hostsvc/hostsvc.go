@@ -22,7 +22,7 @@ type Server struct {
 	AuditSvc  *audit.Service
 	TmplSvc   *templates.Service
 	NotifySvc *notify.Service
-	FileSvc   *files.RoutedStorage
+	FileSvc   *files.TenantStorage
 }
 
 func New(auditSvc *audit.Service, tmplSvc *templates.Service, notifySvc *notify.Service) *Server {

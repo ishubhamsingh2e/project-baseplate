@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/project-baseplate/baseplate/host/internal/platform/templates"
 	"github.com/project-baseplate/baseplate/host/internal/render"
-	sdk "github.com/project-baseplate/baseplate/sdk/go"
 	"github.com/wneessen/go-mail"
 )
 
@@ -63,19 +62,12 @@ type subscriber struct {
 	ch       chan Notification
 }
 
-// ChannelSender is implemented by the host connector router to deliver emails/messages
-// via tenant-configured connectors (with fallback).
-type ChannelSender interface {
-	SendEmailViaConnector(ctx context.Context, tenantID string, email sdk.Email) (providerID string, handled bool, err error)
-	SendMessageViaConnector(ctx context.Context, tenantID string, msg sdk.OutboundMessage) (providerID string, handled bool, err error)
-}
-
-// Service delivers notifications via built-in SMTP and persists in-app inbox items.
+// Service delivers notifications via MessageDeliverer (async worker pool) and persists in-app inbox items.
 type Service struct {
-	pool   *pgxpool.Pool
-	tmpl   *templates.Service
-	smtp   SMTPConfig
-	router ChannelSender
+	pool      *pgxpool.Pool
+	tmpl      *templates.Service
+	smtp      SMTPConfig
+	deliverer MessageDeliverer
 
 	mu          sync.RWMutex
 	memItems    []Notification
@@ -83,18 +75,43 @@ type Service struct {
 	nextSubID   uint64
 }
 
-// SetConnectorRouter attaches a tenant connection router for email/sms/chat delivery.
-func (s *Service) SetConnectorRouter(r ChannelSender) {
-	s.router = r
+// SetDeliverer replaces the outbound MessageDeliverer implementation.
+func (s *Service) SetDeliverer(d MessageDeliverer) {
+	if d != nil {
+		s.deliverer = d
+	}
+}
+
+// RegisterTransport registers a custom Transport on the default AsyncBatchDeliverer.
+func (s *Service) RegisterTransport(t Transport) {
+	if async, ok := s.deliverer.(*AsyncBatchDeliverer); ok {
+		async.RegisterTransport(t)
+	}
+}
+
+// Close gracefully drains any queued outbound deliveries.
+func (s *Service) Close(ctx context.Context) error {
+	if s.deliverer != nil {
+		return s.deliverer.Close(ctx)
+	}
+	return nil
 }
 
 func NewService(pool *pgxpool.Pool, tmpl *templates.Service, smtpCfg SMTPConfig) *Service {
-	return &Service{
+	svc := &Service{
 		pool:        pool,
 		tmpl:        tmpl,
 		smtp:        smtpCfg,
 		subscribers: make(map[uint64]*subscriber),
 	}
+	dispatcher := NewAsyncBatchDeliverer(DispatcherConfig{}, tmpl, func(ctx context.Context, msg RenderedMessage, status, errMsg string) {
+		svc.recordDelivery(ctx, msg.ID, msg.TenantID, msg.Channel, msg.Recipient, msg.TemplateKey, status, errMsg)
+	})
+	if strings.TrimSpace(smtpCfg.Host) != "" {
+		dispatcher.RegisterTransport(NewSMTPTransport(smtpCfg))
+	}
+	svc.deliverer = dispatcher
+	return svc
 }
 
 // Subscribe registers a live listener for in-app notifications matching tenantID/userID.
@@ -234,7 +251,7 @@ func (s *Service) Notify(ctx context.Context, in NotificationInput) (string, err
 	return firstID, nil
 }
 
-// Send renders templateKey for channel and delivers to recipient, returning deliveryID.
+// Send renders templateKey for channel and enqueues delivery via MessageDeliverer, returning deliveryID.
 func (s *Service) Send(ctx context.Context, tenantID, channel, recipient, templateKey string, dataJSON []byte) (string, error) {
 	if channel == "in_app" {
 		return s.Notify(ctx, NotificationInput{
@@ -245,59 +262,18 @@ func (s *Service) Send(ctx context.Context, tenantID, channel, recipient, templa
 			DataJSON:    dataJSON,
 		})
 	}
+	return s.deliverer.Deliver(ctx, Message{
+		TenantID:    tenantID,
+		Channel:     channel,
+		Recipient:   recipient,
+		TemplateKey: templateKey,
+		DataJSON:    dataJSON,
+	})
+}
 
-	deliveryID := uuid.NewString()
-	status := "sent"
-	errMsg := ""
-
-	switch channel {
-	case "email":
-		_, raw, err := s.tmpl.Render(ctx, tenantID, templateKey, dataJSON)
-		if err != nil {
-			status = "failed"
-			errMsg = err.Error()
-			s.recordDelivery(ctx, deliveryID, tenantID, channel, recipient, templateKey, status, errMsg)
-			return deliveryID, err
-		}
-		var emailOut render.EmailOutput
-		_ = json.Unmarshal(raw, &emailOut)
-
-		if s.router != nil {
-			if _, handled, rErr := s.router.SendEmailViaConnector(ctx, tenantID, sdk.Email{
-				To:      recipient,
-				Subject: emailOut.Subject,
-				HTML:    emailOut.HTML,
-				Text:    emailOut.Text,
-			}); handled {
-				if rErr != nil {
-					status = "failed"
-					errMsg = rErr.Error()
-					s.recordDelivery(ctx, deliveryID, tenantID, channel, recipient, templateKey, status, errMsg)
-					return deliveryID, rErr
-				}
-				break
-			}
-		}
-
-		if s.smtp.Host != "" {
-			if err := s.sendSMTP(ctx, recipient, emailOut); err != nil {
-				status = "failed"
-				errMsg = err.Error()
-				s.recordDelivery(ctx, deliveryID, tenantID, channel, recipient, templateKey, status, errMsg)
-				return deliveryID, err
-			}
-		}
-	case "sms":
-		if _, _, err := s.tmpl.Render(ctx, tenantID, templateKey, dataJSON); err != nil {
-			status = "failed"
-			errMsg = err.Error()
-		}
-	default:
-		return "", fmt.Errorf("unsupported notification channel %q", channel)
-	}
-
-	s.recordDelivery(ctx, deliveryID, tenantID, channel, recipient, templateKey, status, errMsg)
-	return deliveryID, nil
+// SendBatch enqueues a high-volume batch of templated outbound messages.
+func (s *Service) SendBatch(ctx context.Context, msgs []Message) ([]string, error) {
+	return s.deliverer.DeliverBatch(ctx, msgs)
 }
 
 func (s *Service) insertInApp(ctx context.Context, n Notification) error {

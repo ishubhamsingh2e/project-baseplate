@@ -4,7 +4,6 @@ import { AppIcon } from "@platform/ui";
 import {
   Clock,
   Cube,
-  PlugsConnected,
   Pulse,
   ShieldCheck,
   Sliders,
@@ -76,7 +75,7 @@ export function buildSettingsModule(
       defaultOpen: true,
       children: [
         {
-          label: "General & Runtime",
+          label: "General",
           to: "system",
           permission: "system.config.read",
         },
@@ -91,34 +90,9 @@ export function buildSettingsModule(
           permission: "system.updates.read",
         },
         {
-          label: "File Storage",
-          to: "services/storage",
-          permission: "platform.files.manage",
-        },
-        {
           label: "Reporting Defaults",
           to: "services/reporting",
           permission: "platform.reporting.manage",
-        },
-      ],
-    },
-    {
-      label: "Integrations & Messaging",
-      icon: React.createElement(AppIcon, {
-        icon: PlugsConnected,
-        size: 18,
-        color: "inherit",
-      }),
-      children: [
-        {
-          label: "Service Connections",
-          to: "services/connections",
-          permission: "platform.connections.read",
-        },
-        {
-          label: "Notifications & SMTP",
-          to: "services/notifications",
-          permission: "platform.notifications.manage",
         },
         {
           label: "Webhooks",
