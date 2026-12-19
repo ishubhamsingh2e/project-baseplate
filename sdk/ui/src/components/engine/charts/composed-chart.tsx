@@ -10,6 +10,7 @@ import {
   buildValueAxis,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import {
   resolveSeriesColor,
@@ -47,6 +48,7 @@ export interface ComposedChartProps<TData extends Record<string, any>> {
   leftAxisFormatter?: (value: number) => string;
   rightAxisFormatter?: (value: number) => string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -70,6 +72,7 @@ export function ComposedChart<TData extends Record<string, any>>({
   leftAxisFormatter,
   rightAxisFormatter,
   className,
+  animationPreset,
   optionOverrides,
 }: ComposedChartProps<TData>) {
   const theme = useChartTheme();
@@ -91,7 +94,7 @@ export function ComposedChart<TData extends Record<string, any>>({
     ];
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(hasLegend),
       tooltip: showTooltip
         ? buildChartTooltip(theme, "axis", valueFormatter)
@@ -147,6 +150,7 @@ export function ComposedChart<TData extends Record<string, any>>({
     valueFormatter,
     leftAxisFormatter,
     rightAxisFormatter,
+    animationPreset,
     optionOverrides,
   ]);
 

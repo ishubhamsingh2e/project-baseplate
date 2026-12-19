@@ -9,6 +9,7 @@ import {
   buildValueAxis,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import { useChartTheme } from "./use-chart-theme";
 
@@ -33,6 +34,7 @@ export interface WaterfallChartProps {
   valueFormatter?: (value: number | string) => string;
   yAxisFormatter?: (value: number) => string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -51,6 +53,7 @@ export function WaterfallChart({
   valueFormatter,
   yAxisFormatter,
   className,
+  animationPreset,
   optionOverrides,
 }: WaterfallChartProps) {
   const theme = useChartTheme();
@@ -108,7 +111,7 @@ export function WaterfallChart({
     const valAxis = buildValueAxis(theme, yAxisFormatter);
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(false),
       tooltip: {
         ...buildChartTooltip(theme, "axis", valueFormatter),
@@ -161,6 +164,7 @@ export function WaterfallChart({
     theme,
     valueFormatter,
     yAxisFormatter,
+    animationPreset,
     optionOverrides,
   ]);
 

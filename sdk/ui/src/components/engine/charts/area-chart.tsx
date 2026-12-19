@@ -42,6 +42,7 @@ export function AreaChart<TData extends Record<string, any>>({
   smooth = true,
   stacked = false,
   className,
+  animationPreset,
   optionOverrides,
 }: AreaChartProps<TData>) {
   const theme = useChartTheme();
@@ -51,7 +52,7 @@ export function AreaChart<TData extends Record<string, any>>({
     const categories = data.map((row) => String(row[xKey] ?? ""));
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(hasLegend),
       tooltip: showTooltip
         ? buildChartTooltip(theme, "axis", valueFormatter)
@@ -112,6 +113,7 @@ export function AreaChart<TData extends Record<string, any>>({
     yAxisFormatter,
     smooth,
     stacked,
+    animationPreset,
     optionOverrides,
   ]);
 

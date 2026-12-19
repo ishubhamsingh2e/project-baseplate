@@ -10,6 +10,7 @@ import {
   buildValueAxis,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import { resolveCssColor, useChartTheme } from "./use-chart-theme";
 
@@ -34,6 +35,7 @@ export interface BulletChartProps<TData extends Record<string, any>> {
   valueFormatter?: (value: number | string) => string;
   yAxisFormatter?: (value: number) => string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -58,6 +60,7 @@ export function BulletChart<TData extends Record<string, any>>({
   valueFormatter,
   yAxisFormatter,
   className,
+  animationPreset,
   optionOverrides,
 }: BulletChartProps<TData>) {
   const theme = useChartTheme();
@@ -78,7 +81,7 @@ export function BulletChart<TData extends Record<string, any>>({
     });
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(true),
       tooltip: buildChartTooltip(theme, "axis", valueFormatter),
       legend: buildChartLegend(theme, true),
@@ -135,6 +138,7 @@ export function BulletChart<TData extends Record<string, any>>({
     theme,
     valueFormatter,
     yAxisFormatter,
+    animationPreset,
     optionOverrides,
   ]);
 

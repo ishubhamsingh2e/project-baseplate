@@ -2,7 +2,11 @@ import * as React from "react";
 import type { EChartsOption } from "echarts";
 import { EChart } from "./echart";
 import { ChartShell } from "./chart-shell";
-import { getChartAnimationOption, mergeChartOption } from "./chart-defaults";
+import {
+  getChartAnimationOption,
+  mergeChartOption,
+  type ChartAnimationPreset,
+} from "./chart-defaults";
 import { resolveCssColor, useChartTheme } from "./use-chart-theme";
 
 export interface GaugeChartProps {
@@ -21,6 +25,7 @@ export interface GaugeChartProps {
   errorMessage?: string;
   onRetry?: () => void;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -40,6 +45,7 @@ export function GaugeChart({
   errorMessage,
   onRetry,
   className,
+  animationPreset,
   optionOverrides,
 }: GaugeChartProps) {
   const theme = useChartTheme();
@@ -50,7 +56,7 @@ export function GaugeChart({
       : theme.primary;
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       series: [
         {
           type: "gauge",
@@ -85,7 +91,8 @@ export function GaugeChart({
             fontFamily: theme.fontFamily,
           },
           detail: {
-            valueAnimation: !theme.reducedMotion,
+            valueAnimation:
+              !theme.reducedMotion && animationPreset !== "none",
             offsetCenter: [0, "-4%"],
             fontSize: 26,
             fontWeight: 700,
@@ -99,7 +106,7 @@ export function GaugeChart({
     };
 
     return mergeChartOption(base, optionOverrides);
-  }, [value, min, max, unit, label, color, theme, optionOverrides]);
+  }, [value, min, max, unit, label, color, theme, animationPreset, optionOverrides]);
 
   return (
     <ChartShell

@@ -9,6 +9,7 @@ import {
   buildValueAxis,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import {
   resolveSeriesColor,
@@ -43,6 +44,7 @@ export interface ScatterChartProps<TData extends Record<string, any>> {
   xAxisFormatter?: (value: number) => string;
   yAxisFormatter?: (value: number) => string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -68,6 +70,7 @@ export function ScatterChart<TData extends Record<string, any>>({
   xAxisFormatter,
   yAxisFormatter,
   className,
+  animationPreset,
   optionOverrides,
 }: ScatterChartProps<TData>) {
   const theme = useChartTheme();
@@ -85,7 +88,7 @@ export function ScatterChart<TData extends Record<string, any>>({
     const seriesEntries = Array.from(groups.entries());
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(hasLegend),
       tooltip: showTooltip ? buildChartTooltip(theme, "item") : { show: false },
       legend: buildChartLegend(theme, hasLegend),
@@ -153,6 +156,7 @@ export function ScatterChart<TData extends Record<string, any>>({
     showTooltip,
     xAxisFormatter,
     yAxisFormatter,
+    animationPreset,
     optionOverrides,
   ]);
 

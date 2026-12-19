@@ -7,6 +7,7 @@ import {
   buildChartTooltip,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import {
   resolveSeriesColor,
@@ -40,6 +41,7 @@ export interface PieChartProps<TData extends Record<string, any>> {
   heroValueClassName?: string;
   heroLabelClassName?: string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -68,6 +70,7 @@ export function PieChart<TData extends Record<string, any>>({
   heroValueClassName = "text-2xl font-bold tracking-tight text-foreground tabular-nums",
   heroLabelClassName = "text-[11px] font-medium text-muted-foreground",
   className,
+  animationPreset,
   optionOverrides,
 }: PieChartProps<TData>) {
   const theme = useChartTheme();
@@ -95,7 +98,7 @@ export function PieChart<TData extends Record<string, any>>({
     });
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       tooltip: showTooltip
         ? buildChartTooltip(theme, "item", valueFormatter)
         : { show: false },
@@ -131,6 +134,7 @@ export function PieChart<TData extends Record<string, any>>({
     showLegend,
     showTooltip,
     valueFormatter,
+    animationPreset,
     optionOverrides,
   ]);
 

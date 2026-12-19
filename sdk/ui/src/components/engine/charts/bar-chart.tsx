@@ -44,6 +44,7 @@ export function BarChart<TData extends Record<string, any>>({
   stacked = false,
   barRadius = 4,
   className,
+  animationPreset,
   optionOverrides,
 }: BarChartProps<TData>) {
   const theme = useChartTheme();
@@ -55,7 +56,7 @@ export function BarChart<TData extends Record<string, any>>({
     const valAxis = buildValueAxis(theme, yAxisFormatter);
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(hasLegend),
       tooltip: showTooltip
         ? buildChartTooltip(theme, "axis", valueFormatter)
@@ -101,6 +102,7 @@ export function BarChart<TData extends Record<string, any>>({
     horizontal,
     stacked,
     barRadius,
+    animationPreset,
     optionOverrides,
   ]);
 

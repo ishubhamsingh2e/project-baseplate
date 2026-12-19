@@ -10,6 +10,7 @@ import {
   buildValueAxis,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import { useChartTheme } from "./use-chart-theme";
 
@@ -32,6 +33,7 @@ export interface VarianceChartProps<TData extends Record<string, any>> {
   valueFormatter?: (value: number | string) => string;
   yAxisFormatter?: (value: number) => string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -54,6 +56,7 @@ export function VarianceChart<TData extends Record<string, any>>({
   valueFormatter,
   yAxisFormatter,
   className,
+  animationPreset,
   optionOverrides,
 }: VarianceChartProps<TData>) {
   const theme = useChartTheme();
@@ -132,7 +135,7 @@ export function VarianceChart<TData extends Record<string, any>>({
           ];
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(hasLegend),
       tooltip: {
         ...buildChartTooltip(theme, "axis", valueFormatter),
@@ -168,6 +171,7 @@ export function VarianceChart<TData extends Record<string, any>>({
     theme,
     valueFormatter,
     yAxisFormatter,
+    animationPreset,
     optionOverrides,
   ]);
 

@@ -42,6 +42,7 @@ export function LineChart<TData extends Record<string, any>>({
   smooth = true,
   showDots = false,
   className,
+  animationPreset,
   optionOverrides,
 }: LineChartProps<TData>) {
   const theme = useChartTheme();
@@ -51,7 +52,7 @@ export function LineChart<TData extends Record<string, any>>({
     const categories = data.map((row) => String(row[xKey] ?? ""));
 
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       grid: buildCartesianGrid(hasLegend),
       tooltip: showTooltip
         ? buildChartTooltip(theme, "axis", valueFormatter)
@@ -100,6 +101,7 @@ export function LineChart<TData extends Record<string, any>>({
     yAxisFormatter,
     smooth,
     showDots,
+    animationPreset,
     optionOverrides,
   ]);
 

@@ -7,6 +7,7 @@ import {
   buildChartTooltip,
   getChartAnimationOption,
   mergeChartOption,
+  type ChartAnimationPreset,
 } from "./chart-defaults";
 import {
   resolveSeriesColor,
@@ -42,6 +43,7 @@ export interface RadarChartProps {
   onRetry?: () => void;
   emptyMessage?: string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }
 
@@ -61,6 +63,7 @@ export function RadarChart({
   onRetry,
   emptyMessage,
   className,
+  animationPreset,
   optionOverrides,
 }: RadarChartProps) {
   const theme = useChartTheme();
@@ -68,7 +71,7 @@ export function RadarChart({
 
   const option = React.useMemo<EChartsOption>(() => {
     const base: EChartsOption = {
-      ...getChartAnimationOption(theme.reducedMotion),
+      ...getChartAnimationOption(theme.reducedMotion, animationPreset),
       tooltip: showTooltip ? buildChartTooltip(theme, "item") : { show: false },
       legend: buildChartLegend(theme, hasLegend),
       radar: {
@@ -122,6 +125,7 @@ export function RadarChart({
     theme,
     hasLegend,
     showTooltip,
+    animationPreset,
     optionOverrides,
   ]);
 

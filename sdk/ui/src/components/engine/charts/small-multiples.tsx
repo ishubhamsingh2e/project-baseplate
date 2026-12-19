@@ -2,6 +2,7 @@ import * as React from "react";
 import { LineChart } from "./line-chart";
 import { BarChart } from "./bar-chart";
 import { AreaChart } from "./area-chart";
+import type { ChartAnimationPreset } from "./chart-defaults";
 import { cn } from "@/lib/utils";
 
 export interface SmallMultiplePanel<TData extends Record<string, any>> {
@@ -22,6 +23,7 @@ export interface SmallMultiplesProps<TData extends Record<string, any>> {
   syncYAxis?: boolean;
   yAxisFormatter?: (value: number) => string;
   valueFormatter?: (value: number | string) => string;
+  animationPreset?: ChartAnimationPreset;
   className?: string;
 }
 
@@ -35,6 +37,7 @@ export function SmallMultiples<TData extends Record<string, any>>({
   syncYAxis = true,
   yAxisFormatter,
   valueFormatter,
+  animationPreset,
   className,
 }: SmallMultiplesProps<TData>) {
   const sharedMax = React.useMemo(() => {
@@ -73,6 +76,7 @@ export function SmallMultiples<TData extends Record<string, any>>({
           height={panelHeight}
           yAxisFormatter={yAxisFormatter}
           valueFormatter={valueFormatter}
+          animationPreset={animationPreset}
           optionOverrides={
             sharedMax !== undefined ? { yAxis: { max: sharedMax } } : undefined
           }

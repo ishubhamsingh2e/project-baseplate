@@ -1,6 +1,7 @@
 import type * as React from "react";
 import type { EChartsOption } from "echarts";
 import type { ChartConfig } from "./use-chart-theme";
+import type { ChartAnimationPreset } from "./chart-defaults";
 
 export interface ChartSeriesItem {
   key: string;
@@ -30,5 +31,6 @@ export interface BaseCartesianChartProps<TData extends Record<string, any>> {
   valueFormatter?: (value: number | string, seriesName?: string) => string;
   yAxisFormatter?: (value: number) => string;
   className?: string;
+  animationPreset?: ChartAnimationPreset;
   optionOverrides?: EChartsOption;
 }

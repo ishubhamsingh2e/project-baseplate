@@ -9,6 +9,11 @@ export {
   type ChartThemeTokens,
 } from "./use-chart-theme";
 export type { ChartSeriesItem, BaseCartesianChartProps } from "./chart-types";
+export {
+  CHART_ANIMATION_PRESETS,
+  getChartAnimationOption,
+  type ChartAnimationPreset,
+} from "./chart-defaults";
 export { LineChart, type LineChartProps } from "./line-chart";
 export { AreaChart, type AreaChartProps } from "./area-chart";
 export { BarChart, type BarChartProps } from "./bar-chart";
