@@ -31,7 +31,6 @@ import (
 	"github.com/project-baseplate/baseplate/host/internal/authz"
 	"github.com/project-baseplate/baseplate/host/internal/cache"
 	"github.com/project-baseplate/baseplate/host/internal/config"
-	"github.com/project-baseplate/baseplate/host/internal/connectors"
 	"github.com/project-baseplate/baseplate/host/internal/database"
 	"github.com/project-baseplate/baseplate/host/internal/events"
 	"github.com/project-baseplate/baseplate/host/internal/gateway"
@@ -294,6 +293,11 @@ func runServe(parentCtx context.Context) error {
 	auditSvc := audit.NewService(pool)
 	tmplSvc := templates.NewService(pool, "")
 	notifySvc := notify.NewService(pool, tmplSvc, notify.SMTPConfig{})
+	defer func() {
+		drainCtx, drainCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer drainCancel()
+		_ = notifySvc.Close(drainCtx)
+	}()
 	hostSvc := hostsvc.New(auditSvc, tmplSvc, notifySvc)
 	evReg := events.NewRegistry()
 
@@ -307,9 +311,8 @@ func runServe(parentCtx context.Context) error {
 	}
 	defer func() { _ = fileStore.Close() }()
 
-	connMgr := connectors.NewManager(pool, cfg.MasterKey)
-	notifySvc.SetConnectorRouter(connMgr)
-	hostSvc.FileSvc = connMgr.RoutedStorage(fileStore)
+	authSvc.SetFiles(fileStore)
+	hostSvc.FileSvc = files.NewTenantStorage(fileStore)
 
 	var dsnFunc func(string) string
 	if pool != nil {
@@ -417,7 +420,6 @@ func runServe(parentCtx context.Context) error {
 	sysSvc.SetNotifier(notifySvc)
 	updMgr := updates.NewManager(pool, cfg.ModulesDir, nil, notifySvc)
 	sysSvc.SetUpdater(updMgr)
-	sysSvc.SetConnectors(connMgr)
 	sysSvc.SetFiles(fileStore)
 	sysSvc.SetRestartHandler(func() {
 		restartRequested.Store(true)
@@ -532,6 +534,7 @@ func runServe(parentCtx context.Context) error {
 		_, _ = w.Write(out)
 	})
 
+	r.Route("/api/auth", authSvc.Routes)
 	r.Post("/graphql/auth", authSvc.GraphQLHandler().ServeHTTP)
 	r.With(authSvc.RequireAuth).Handle("/graphql/system", sysSvc.GraphQLHandler(gw))
 	r.With(authSvc.RequireAuth).Post("/graphql/{module}", gw.ServeHTTP)

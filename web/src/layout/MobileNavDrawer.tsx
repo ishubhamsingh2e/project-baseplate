@@ -5,7 +5,9 @@ import {
   type ModuleDef,
   type ModuleNavChildItem,
   type ModuleNavItem,
+  type UserPresenceStatus,
 } from "@platform/web-sdk";
+import { getPresenceOption } from "../lib/user-presence";
 import { keyNavEntries } from "./nav-keys";
 import {
   AppIcon,
@@ -284,6 +286,8 @@ export interface MobileNavDrawerProps {
   isUserMenuOpen: boolean;
   onToggleUserMenu: () => void;
   userInitials: string;
+  userAvatarUrl?: string;
+  userStatus?: UserPresenceStatus;
 }
 
 function MobileModuleSwitcherDrawer({
@@ -408,6 +412,8 @@ function MobileNavBottomBar({
   isNotificationsOpen,
   isUserMenuOpen,
   userInitials,
+  userAvatarUrl,
+  userStatus,
   onSelectSettings,
   onToggleNotifications,
   onToggleUserMenu,
@@ -416,6 +422,8 @@ function MobileNavBottomBar({
   isNotificationsOpen: boolean;
   isUserMenuOpen: boolean;
   userInitials: string;
+  userAvatarUrl?: string;
+  userStatus?: UserPresenceStatus;
   onSelectSettings: () => void;
   onToggleNotifications: () => void;
   onToggleUserMenu: () => void;
@@ -481,8 +489,21 @@ function MobileNavBottomBar({
           isUserMenuOpen && "ring-2 ring-primary/40",
         )}
       >
-        <span>{userInitials}</span>
-        <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
+        {userAvatarUrl ? (
+          <img
+            src={userAvatarUrl}
+            alt="User avatar"
+            className="size-full rounded-full object-cover"
+          />
+        ) : (
+          <span>{userInitials}</span>
+        )}
+        <span
+          className={cn(
+            "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card",
+            getPresenceOption(userStatus).dotClass,
+          )}
+        />
       </Button>
     </div>
   );
@@ -500,6 +521,8 @@ export function MobileNavDrawer({
   isUserMenuOpen,
   onToggleUserMenu,
   userInitials,
+  userAvatarUrl,
+  userStatus,
 }: MobileNavDrawerProps) {
   const [rawSearchQuery, setSearchQuery] = React.useState("");
   const [rawModuleDrawerOpen, setIsModuleDrawerOpen] = React.useState(false);
@@ -641,6 +664,8 @@ export function MobileNavDrawer({
         isNotificationsOpen={isNotificationsOpen}
         isUserMenuOpen={isUserMenuOpen}
         userInitials={userInitials}
+        userAvatarUrl={userAvatarUrl}
+        userStatus={userStatus}
         onSelectSettings={onSelectSettings}
         onToggleNotifications={onToggleNotifications}
         onToggleUserMenu={onToggleUserMenu}

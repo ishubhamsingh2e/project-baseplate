@@ -21,6 +21,11 @@ const ME_QUERY = /* GraphQL */ `
         id
         tenantId
         email
+        displayName
+        avatarUrl
+        presenceStatus
+        totpEnabled
+        requireMfa
         userType
         permissions
       }
@@ -39,6 +44,11 @@ const LOGIN_MUTATION = /* GraphQL */ `
         id
         tenantId
         email
+        displayName
+        avatarUrl
+        presenceStatus
+        totpEnabled
+        requireMfa
         userType
         permissions
       }
@@ -55,6 +65,11 @@ const REFRESH_SESSION_MUTATION = /* GraphQL */ `
         id
         tenantId
         email
+        displayName
+        avatarUrl
+        presenceStatus
+        totpEnabled
+        requireMfa
         userType
         permissions
       }
@@ -81,6 +96,11 @@ const VERIFY_MFA_MUTATION = /* GraphQL */ `
         id
         tenantId
         email
+        displayName
+        avatarUrl
+        presenceStatus
+        totpEnabled
+        requireMfa
         userType
         permissions
       }
@@ -107,10 +127,22 @@ function onUnauthorized(listener: () => void): () => void {
   };
 }
 
+export type UserPresenceStatus =
+  | "online"
+  | "busy"
+  | "away"
+  | "offline"
+  | "dnd";
+
 export interface AuthUser {
   id: string;
   tenantId: string;
   email: string;
+  displayName?: string;
+  avatarUrl?: string;
+  presenceStatus?: UserPresenceStatus;
+  totpEnabled?: boolean;
+  requireMfa?: boolean;
   userType: string;
   permissions: string[];
 }

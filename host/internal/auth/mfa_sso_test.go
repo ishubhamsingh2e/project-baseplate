@@ -124,3 +124,93 @@ func TestPKCEChallengeDeterministic(t *testing.T) {
 		t.Fatalf("unexpected PKCE S256 challenge: %q", ch)
 	}
 }
+
+func TestProviderCatalogAndConfigChecks(t *testing.T) {
+	presets := BuiltinProviderPresets()
+	if len(presets) < 8 {
+		t.Fatalf("expected at least 8 builtin presets, got %d", len(presets))
+	}
+	gh, ok := FindProviderPreset("github")
+	if !ok || gh.Protocol != ProtocolOAuth2 {
+		t.Fatalf("expected github oauth2 preset, got %+v ok=%v", gh, ok)
+	}
+	if IsProviderConfigured(ProtocolOAuth2, "", gh.AuthorizationURL, gh.TokenURL, gh.UserinfoURL, "") {
+		t.Fatal("expected provider without clientId to be unconfigured")
+	}
+	if !IsProviderConfigured(ProtocolOAuth2, "", gh.AuthorizationURL, gh.TokenURL, gh.UserinfoURL, "gh-client") {
+		t.Fatal("expected complete oauth2 provider to be configured")
+	}
+	if IsProviderConfigured(ProtocolOIDC, "", "", "", "", "oidc-client") {
+		t.Fatal("expected oidc provider without issuerUrl to be unconfigured")
+	}
+	if !IsProviderConfigured(ProtocolOIDC, "https://accounts.google.com", "", "", "", "google-client") {
+		t.Fatal("expected complete oidc provider to be configured")
+	}
+}
+
+func TestResolveOAuth2EndpointsAndJITProvisioning(t *testing.T) {
+	rec := ssoProviderRecord{
+		ID:               uuid.NewString(),
+		Slug:             "github",
+		TenantID:         uuid.NewString(),
+		Kind:             "github",
+		Protocol:         ProtocolOAuth2,
+		AuthorizationURL: "https://github.com/login/oauth/authorize",
+		TokenURL:         "https://github.com/login/oauth/access_token",
+		UserinfoURL:      "https://api.github.com/user",
+		ClientID:         "cid",
+		AutoProvision:    false,
+	}
+	doc, err := resolveProviderEndpoints(context.Background(), rec)
+	if err != nil {
+		t.Fatalf("unexpected error resolving oauth2 endpoints: %v", err)
+	}
+	if doc.AuthorizationEndpoint != rec.AuthorizationURL || doc.TokenEndpoint != rec.TokenURL {
+		t.Fatalf("unexpected endpoints: %+v", doc)
+	}
+
+	store := NewInMemoryUserStore()
+	svc := NewService(store, nil, nil)
+	if _, status, _ := svc.resolveOrProvisionSSOUser(context.Background(), rec, rec.TenantID, "new@example.com"); status != http.StatusForbidden {
+		t.Fatalf("expected 403 when auto_provision=false, got %d", status)
+	}
+
+	rec.AutoProvision = true
+	u, status, errMsg := svc.resolveOrProvisionSSOUser(context.Background(), rec, rec.TenantID, "New@Example.com")
+	if status != 0 || u.Email != "new@example.com" {
+		t.Fatalf("expected JIT provisioned user, got status=%d msg=%q user=%+v", status, errMsg, u)
+	}
+}
+
+func TestVerifyProviderConfig(t *testing.T) {
+	origLookup := netLookupHost
+	netLookupHost = func(_ context.Context, _ string) ([]string, error) {
+		return []string{"127.0.0.1"}, nil
+	}
+	defer func() { netLookupHost = origLookup }()
+
+	oidcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/.well-known/openid-configuration" {
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"authorization_endpoint": "https://idp.example.com/auth",
+				"token_endpoint":         "https://idp.example.com/token",
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer oidcSrv.Close()
+
+	if err := VerifyProviderConfig(context.Background(), ProtocolOIDC, oidcSrv.URL, "", "", "", "client-1"); err != nil {
+		t.Fatalf("expected valid OIDC discovery to pass, got %v", err)
+	}
+	if err := VerifyProviderConfig(context.Background(), ProtocolOIDC, oidcSrv.URL+"/missing", "", "", "", "client-1"); err == nil {
+		t.Fatal("expected broken OIDC discovery URL to fail")
+	}
+	if err := VerifyProviderConfig(context.Background(), ProtocolOAuth2, "", "http://evil.com/auth", "https://api.example.com/token", "https://api.example.com/me", "client-1"); err == nil {
+		t.Fatal("expected non-https non-localhost OAuth2 URL to fail")
+	}
+	if err := VerifyProviderConfig(context.Background(), ProtocolOAuth2, "", "https://github.com/login/oauth/authorize", "https://github.com/login/oauth/access_token", "https://api.github.com/user", "client-1"); err != nil {
+		t.Fatalf("expected valid OAuth2 config to pass, got %v", err)
+	}
+}

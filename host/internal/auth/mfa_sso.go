@@ -6,7 +6,9 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -24,21 +26,31 @@ type TOTPStore interface {
 	SetTOTP(ctx context.Context, userID uuid.UUID, secret string, enabled bool) error
 }
 
-// SSOProviderPublic describes an enabled external login provider shown on the login screen.
+// SSOProviderPublic describes an enabled, configured external login provider shown on the login screen.
 type SSOProviderPublic struct {
-	ID   string `json:"id"`
-	Kind string `json:"kind"`
-	Name string `json:"name"`
+	ID       string `json:"id"`
+	Slug     string `json:"slug"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Protocol string `json:"protocol"`
 }
 
 type ssoProviderRecord struct {
-	ID           string
-	TenantID     string
-	Kind         string
-	Name         string
-	IssuerURL    string
-	ClientID     string
-	ClientSecret string
+	ID               string
+	Slug             string
+	TenantID         string
+	Kind             string
+	Name             string
+	Protocol         string
+	IssuerURL        string
+	AuthorizationURL string
+	TokenURL         string
+	UserinfoURL      string
+	Scopes           string
+	ClientID         string
+	ClientSecret     string
+	AutoProvision    bool
+	DefaultRoleID    string
 }
 
 // SetPool attaches the PostgreSQL pool and master key for SSO provider discovery & PKCE state storage.
@@ -53,6 +65,7 @@ func (s *Service) registerMFASSORoutes(r chi.Router) {
 	r.Post("/mfa/totp/confirm", s.handleTOTPConfirm)
 	r.Post("/mfa/totp/disable", s.handleTOTPDisable)
 
+	r.Get("/policy", s.handlePublicAuthPolicy)
 	r.Get("/sso/providers", s.handleListSSOProviders)
 	r.Get("/sso/{providerId}/login", s.handleSSOLogin)
 	r.Get("/sso/{providerId}/callback", s.handleSSOCallback)
@@ -84,7 +97,8 @@ func (s *Service) handleTOTPStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"enabled": u.TOTPEnabled,
+		"enabled":  u.TOTPEnabled,
+		"required": s.isMFARequired(r.Context(), u.TenantID),
 	})
 }
 
@@ -187,15 +201,35 @@ func (s *Service) handleTOTPDisable(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"enabled": false})
 }
 
+func (s *Service) handlePublicAuthPolicy(w http.ResponseWriter, r *http.Request) {
+	allowSelfSignup := false
+	if s.pool != nil {
+		var allowed bool
+		if err := s.pool.QueryRow(r.Context(), `
+			SELECT allow_self_signup
+			FROM platform.auth_policies
+			ORDER BY updated_at DESC
+			LIMIT 1`).Scan(&allowed); err == nil {
+			allowSelfSignup = allowed
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"allowSelfSignup": allowSelfSignup,
+	})
+}
+
 func (s *Service) handleListSSOProviders(w http.ResponseWriter, r *http.Request) {
 	if s.pool == nil {
 		writeJSON(w, http.StatusOK, []SSOProviderPublic{})
 		return
 	}
 	rows, err := s.pool.Query(r.Context(), `
-		SELECT id::text, kind, name
+		SELECT id::text, slug, kind, name, protocol,
+		       COALESCE(issuer_url, ''), COALESCE(authorization_url, ''),
+		       COALESCE(token_url, ''), COALESCE(userinfo_url, ''), COALESCE(client_id, '')
 		FROM platform.auth_providers
-		WHERE enabled = TRUE AND deleted_at IS NULL
+		WHERE enabled = TRUE
+		  AND deleted_at IS NULL
 		ORDER BY created_at ASC`)
 	if err != nil {
 		writeJSON(w, http.StatusOK, []SSOProviderPublic{})
@@ -205,33 +239,75 @@ func (s *Service) handleListSSOProviders(w http.ResponseWriter, r *http.Request)
 	out := []SSOProviderPublic{}
 	for rows.Next() {
 		var p SSOProviderPublic
-		if scanErr := rows.Scan(&p.ID, &p.Kind, &p.Name); scanErr == nil {
-			out = append(out, p)
+		var issuerURL, authURL, tokenURL, userinfoURL, clientID string
+		if scanErr := rows.Scan(&p.ID, &p.Slug, &p.Kind, &p.Name, &p.Protocol, &issuerURL, &authURL, &tokenURL, &userinfoURL, &clientID); scanErr == nil {
+			p.Protocol = NormalizeProtocol(p.Protocol)
+			if IsProviderConfigured(p.Protocol, issuerURL, authURL, tokenURL, userinfoURL, clientID) {
+				out = append(out, p)
+			}
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *Service) lookupSSOProvider(ctx context.Context, id string) (ssoProviderRecord, error) {
+func (s *Service) lookupSSOProvider(ctx context.Context, idOrSlug string) (ssoProviderRecord, error) {
 	if s.pool == nil {
 		return ssoProviderRecord{}, fmt.Errorf("sso requires database")
 	}
 	var rec ssoProviderRecord
 	err := s.pool.QueryRow(ctx, `
-		SELECT id::text, tenant_id::text, kind, name, COALESCE(issuer_url, ''), COALESCE(client_id, ''), COALESCE(client_secret_enc, '')
+		SELECT id::text, slug, tenant_id::text, kind, name, protocol,
+		       COALESCE(issuer_url, ''), COALESCE(authorization_url, ''),
+		       COALESCE(token_url, ''), COALESCE(userinfo_url, ''),
+		       COALESCE(scopes, ''), COALESCE(client_id, ''),
+		       COALESCE(client_secret_enc, ''), auto_provision,
+		       COALESCE(default_role_id::text, '')
 		FROM platform.auth_providers
-		WHERE id = $1::uuid AND enabled = TRUE AND deleted_at IS NULL`,
-		id,
-	).Scan(&rec.ID, &rec.TenantID, &rec.Kind, &rec.Name, &rec.IssuerURL, &rec.ClientID, &rec.ClientSecret)
+		WHERE (slug = $1 OR id::text = $1)
+		  AND enabled = TRUE
+		  AND deleted_at IS NULL
+		ORDER BY (slug = $1) DESC
+		LIMIT 1`,
+		idOrSlug,
+	).Scan(
+		&rec.ID, &rec.Slug, &rec.TenantID, &rec.Kind, &rec.Name, &rec.Protocol,
+		&rec.IssuerURL, &rec.AuthorizationURL, &rec.TokenURL, &rec.UserinfoURL,
+		&rec.Scopes, &rec.ClientID, &rec.ClientSecret, &rec.AutoProvision, &rec.DefaultRoleID,
+	)
 	if err != nil {
 		return ssoProviderRecord{}, err
 	}
+	rec.Protocol = NormalizeProtocol(rec.Protocol)
 	if strings.HasPrefix(rec.ClientSecret, "enc:") && s.masterKey != "" {
 		if dec, decErr := config.DecryptSecret(rec.ClientSecret, s.masterKey); decErr == nil {
 			rec.ClientSecret = dec
 		}
 	}
 	return rec, nil
+}
+
+func resolveProviderEndpoints(ctx context.Context, rec ssoProviderRecord) (oidcDiscoveryDoc, error) {
+	if NormalizeProtocol(rec.Protocol) == ProtocolOAuth2 {
+		return oidcDiscoveryDoc{
+			AuthorizationEndpoint: strings.TrimSpace(rec.AuthorizationURL),
+			TokenEndpoint:         strings.TrimSpace(rec.TokenURL),
+			UserinfoEndpoint:      strings.TrimSpace(rec.UserinfoURL),
+		}, nil
+	}
+	doc, err := fetchOIDCDiscovery(ctx, rec.IssuerURL)
+	if err != nil {
+		return oidcDiscoveryDoc{}, err
+	}
+	if strings.TrimSpace(rec.AuthorizationURL) != "" {
+		doc.AuthorizationEndpoint = strings.TrimSpace(rec.AuthorizationURL)
+	}
+	if strings.TrimSpace(rec.TokenURL) != "" {
+		doc.TokenEndpoint = strings.TrimSpace(rec.TokenURL)
+	}
+	if strings.TrimSpace(rec.UserinfoURL) != "" {
+		doc.UserinfoEndpoint = strings.TrimSpace(rec.UserinfoURL)
+	}
+	return doc, nil
 }
 
 type oidcDiscoveryDoc struct {
@@ -262,6 +338,74 @@ func fetchOIDCDiscovery(ctx context.Context, issuer string) (oidcDiscoveryDoc, e
 	return doc, nil
 }
 
+// VerifyProviderConfig validates required fields, URL syntax, host reachability,
+// and (for OIDC) live OpenID Connect discovery before enabling a provider.
+func VerifyProviderConfig(ctx context.Context, protocol, issuerURL, authorizationURL, tokenURL, userinfoURL, clientID string) error {
+	if strings.TrimSpace(clientID) == "" {
+		return fmt.Errorf("clientId is required before enabling provider")
+	}
+	verifyCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+
+	if NormalizeProtocol(protocol) == ProtocolOAuth2 {
+		for _, item := range []struct {
+			name string
+			raw  string
+		}{
+			{"authorizationUrl", authorizationURL},
+			{"tokenUrl", tokenURL},
+			{"userinfoUrl", userinfoURL},
+		} {
+			u, err := validateProviderURL(item.name, item.raw)
+			if err != nil {
+				return err
+			}
+			if _, err := netLookupHost(verifyCtx, u.Hostname()); err != nil {
+				return fmt.Errorf("%s host %q is unreachable: %w", item.name, u.Hostname(), err)
+			}
+		}
+		return nil
+	}
+
+	u, err := validateProviderURL("issuerUrl", issuerURL)
+	if err != nil {
+		return err
+	}
+	if _, err := netLookupHost(verifyCtx, u.Hostname()); err != nil {
+		return fmt.Errorf("issuerUrl host %q is unreachable: %w", u.Hostname(), err)
+	}
+	doc, err := fetchOIDCDiscovery(verifyCtx, strings.TrimSpace(issuerURL))
+	if err != nil {
+		return fmt.Errorf("OIDC discovery failed for %s: %w", issuerURL, err)
+	}
+	if strings.TrimSpace(doc.AuthorizationEndpoint) == "" || strings.TrimSpace(doc.TokenEndpoint) == "" {
+		return fmt.Errorf("OIDC discovery document at %s is missing authorization_endpoint or token_endpoint", issuerURL)
+	}
+	return nil
+}
+
+func validateProviderURL(field, raw string) (*url.URL, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, fmt.Errorf("%s is required before enabling provider", field)
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Host == "" {
+		return nil, fmt.Errorf("%s must be a valid URL", field)
+	}
+	scheme := strings.ToLower(u.Scheme)
+	host := strings.ToLower(u.Hostname())
+	isLocal := host == "localhost" || host == "127.0.0.1" || host == "::1"
+	if scheme != "https" && !(scheme == "http" && isLocal) {
+		return nil, fmt.Errorf("%s must use https (http is only allowed for localhost)", field)
+	}
+	return u, nil
+}
+
+var netLookupHost = func(ctx context.Context, host string) ([]string, error) {
+	return net.DefaultResolver.LookupHost(ctx, host)
+}
+
 func pkceChallengeS256(verifier string) string {
 	sum := sha256.Sum256([]byte(verifier))
 	return base64.RawURLEncoding.EncodeToString(sum[:])
@@ -275,16 +419,23 @@ func ssoCallbackURL(r *http.Request, providerID string) string {
 	return fmt.Sprintf("%s://%s/api/auth/sso/%s/callback", scheme, r.Host, url.PathEscape(providerID))
 }
 
+func ssoCallbackKey(rec ssoProviderRecord) string {
+	if strings.TrimSpace(rec.Slug) != "" {
+		return rec.Slug
+	}
+	return rec.ID
+}
+
 func (s *Service) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
-	providerID := chi.URLParam(r, "providerId")
-	rec, err := s.lookupSSOProvider(r.Context(), providerID)
-	if err != nil || rec.IssuerURL == "" || rec.ClientID == "" {
+	providerKey := chi.URLParam(r, "providerId")
+	rec, err := s.lookupSSOProvider(r.Context(), providerKey)
+	if err != nil || !IsProviderConfigured(rec.Protocol, rec.IssuerURL, rec.AuthorizationURL, rec.TokenURL, rec.UserinfoURL, rec.ClientID) {
 		http.Error(w, "sso provider not found or incomplete", http.StatusNotFound)
 		return
 	}
-	disc, err := fetchOIDCDiscovery(r.Context(), rec.IssuerURL)
+	disc, err := resolveProviderEndpoints(r.Context(), rec)
 	if err != nil || disc.AuthorizationEndpoint == "" {
-		http.Error(w, "failed oidc discovery", http.StatusBadGateway)
+		http.Error(w, "failed provider endpoint resolution", http.StatusBadGateway)
 		return
 	}
 	state := randomHex(24)
@@ -308,13 +459,21 @@ func (s *Service) handleSSOLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid authorization endpoint", http.StatusBadGateway)
 		return
 	}
+	scopes := strings.TrimSpace(rec.Scopes)
+	if scopes == "" && NormalizeProtocol(rec.Protocol) == ProtocolOIDC {
+		scopes = "openid email profile"
+	}
 	q := u.Query()
 	q.Set("response_type", "code")
 	q.Set("client_id", rec.ClientID)
-	q.Set("redirect_uri", ssoCallbackURL(r, rec.ID))
-	q.Set("scope", "openid email profile")
+	q.Set("redirect_uri", ssoCallbackURL(r, ssoCallbackKey(rec)))
+	if scopes != "" {
+		q.Set("scope", scopes)
+	}
 	q.Set("state", state)
-	q.Set("nonce", nonce)
+	if NormalizeProtocol(rec.Protocol) == ProtocolOIDC {
+		q.Set("nonce", nonce)
+	}
 	q.Set("code_challenge", pkceChallengeS256(verifier))
 	q.Set("code_challenge_method", "S256")
 	u.RawQuery = q.Encode()
@@ -326,7 +485,7 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sso unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	providerID := chi.URLParam(r, "providerId")
+	providerKey := chi.URLParam(r, "providerId")
 	state := r.URL.Query().Get("state")
 	code := r.URL.Query().Get("code")
 	if state == "" || code == "" {
@@ -334,33 +493,34 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	rec, err := s.lookupSSOProvider(r.Context(), providerKey)
+	if err != nil {
+		http.Error(w, "sso provider not found", http.StatusNotFound)
+		return
+	}
+
 	var storedProviderID, tenantID, verifier, redirectTo string
-	err := s.pool.QueryRow(r.Context(), `
+	err = s.pool.QueryRow(r.Context(), `
 		DELETE FROM platform.sso_states
 		WHERE state = $1 AND expires_at > now()
 		RETURNING provider_id::text, tenant_id::text, code_verifier, redirect_to`,
 		state,
 	).Scan(&storedProviderID, &tenantID, &verifier, &redirectTo)
-	if err != nil || storedProviderID != providerID {
+	if err != nil || storedProviderID != rec.ID {
 		http.Error(w, "invalid or expired sso state", http.StatusBadRequest)
 		return
 	}
 
-	rec, err := s.lookupSSOProvider(r.Context(), providerID)
-	if err != nil {
-		http.Error(w, "sso provider not found", http.StatusNotFound)
-		return
-	}
-	disc, err := fetchOIDCDiscovery(r.Context(), rec.IssuerURL)
+	disc, err := resolveProviderEndpoints(r.Context(), rec)
 	if err != nil || disc.TokenEndpoint == "" {
-		http.Error(w, "failed oidc discovery", http.StatusBadGateway)
+		http.Error(w, "failed provider endpoint resolution", http.StatusBadGateway)
 		return
 	}
 
 	form := url.Values{}
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
-	form.Set("redirect_uri", ssoCallbackURL(r, rec.ID))
+	form.Set("redirect_uri", ssoCallbackURL(r, ssoCallbackKey(rec)))
 	form.Set("client_id", rec.ClientID)
 	if rec.ClientSecret != "" {
 		form.Set("client_secret", rec.ClientSecret)
@@ -370,6 +530,7 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 	client := &http.Client{Timeout: 10 * time.Second}
 	tokenReq, _ := http.NewRequestWithContext(r.Context(), http.MethodPost, disc.TokenEndpoint, strings.NewReader(form.Encode()))
 	tokenReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	tokenReq.Header.Set("Accept", "application/json")
 	tokenResp, err := client.Do(tokenReq)
 	if err != nil {
 		http.Error(w, "token exchange failed", http.StatusBadGateway)
@@ -390,31 +551,15 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	email := ""
-	if disc.UserinfoEndpoint != "" && tokBody.AccessToken != "" {
-		uiReq, _ := http.NewRequestWithContext(r.Context(), http.MethodGet, disc.UserinfoEndpoint, nil)
-		uiReq.Header.Set("Authorization", "Bearer "+tokBody.AccessToken)
-		if uiResp, uiErr := client.Do(uiReq); uiErr == nil {
-			defer uiResp.Body.Close()
-			var claims struct {
-				Email string `json:"email"`
-			}
-			if json.NewDecoder(uiResp.Body).Decode(&claims) == nil {
-				email = claims.Email
-			}
-		}
-	}
-	if email == "" && tokBody.IDToken != "" {
-		email = extractEmailFromJWT(tokBody.IDToken)
-	}
-	if email == "" {
-		http.Error(w, "oidc identity missing email claim", http.StatusUnauthorized)
+	email, verified := extractVerifiedIdentity(r.Context(), client, rec, disc, tokBody.AccessToken, tokBody.IDToken)
+	if email == "" || !verified {
+		http.Error(w, "provider identity missing verified email", http.StatusUnauthorized)
 		return
 	}
 
-	u, err := s.Store.FindByEmail(r.Context(), strings.ToLower(strings.TrimSpace(email)))
-	if err != nil || !u.IsActive || u.TenantID.String() != tenantID {
-		http.Error(w, "user not provisioned for workspace", http.StatusForbidden)
+	u, status, errMsg := s.resolveOrProvisionSSOUser(r.Context(), rec, tenantID, email)
+	if status != 0 {
+		http.Error(w, errMsg, status)
 		return
 	}
 	if err := s.Sessions.RenewToken(r.Context()); err != nil {
@@ -431,20 +576,138 @@ func (s *Service) handleSSOCallback(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, redirectTo, http.StatusFound)
 }
 
-func extractEmailFromJWT(jwt string) string {
+func (s *Service) resolveOrProvisionSSOUser(ctx context.Context, rec ssoProviderRecord, tenantID, email string) (UserRecord, int, string) {
+	normalized := strings.ToLower(strings.TrimSpace(email))
+	u, err := s.Store.FindByEmail(ctx, normalized)
+	if err == nil {
+		if !u.IsActive || u.TenantID.String() != tenantID {
+			return UserRecord{}, http.StatusForbidden, "user not provisioned for workspace"
+		}
+		return u, 0, ""
+	}
+	if !errors.Is(err, ErrUserNotFound) || !rec.AutoProvision {
+		return UserRecord{}, http.StatusForbidden, "user not provisioned for workspace"
+	}
+	tid, parseErr := uuid.Parse(tenantID)
+	if parseErr != nil {
+		return UserRecord{}, http.StatusInternalServerError, "invalid tenant"
+	}
+	newUser := UserRecord{
+		ID:       uuid.New(),
+		TenantID: tid,
+		UserType: "staff",
+		Email:    normalized,
+		IsActive: true,
+	}
+	if createErr := s.Store.CreateUser(ctx, newUser); createErr != nil {
+		return UserRecord{}, http.StatusInternalServerError, "failed to provision user"
+	}
+	if rec.DefaultRoleID != "" && s.pool != nil {
+		_, _ = s.pool.Exec(ctx, `
+			INSERT INTO platform.user_roles (user_id, role_id)
+			SELECT $1, r.id FROM platform.roles r
+			WHERE r.id = $2::uuid AND r.tenant_id = $3::uuid
+			ON CONFLICT DO NOTHING`,
+			newUser.ID, rec.DefaultRoleID, tid,
+		)
+	}
+	return newUser, 0, ""
+}
+
+func extractVerifiedIdentity(ctx context.Context, client *http.Client, rec ssoProviderRecord, disc oidcDiscoveryDoc, accessToken, idToken string) (string, bool) {
+	if strings.EqualFold(rec.Kind, "github") || strings.Contains(rec.UserinfoURL, "api.github.com") {
+		return extractGitHubVerifiedEmail(ctx, client, accessToken)
+	}
+
+	var email string
+	var verified bool
+	if disc.UserinfoEndpoint != "" && accessToken != "" {
+		uiReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, disc.UserinfoEndpoint, nil)
+		uiReq.Header.Set("Authorization", "Bearer "+accessToken)
+		uiReq.Header.Set("Accept", "application/json")
+		if uiResp, uiErr := client.Do(uiReq); uiErr == nil {
+			defer uiResp.Body.Close()
+			var claims struct {
+				Email         string `json:"email"`
+				EmailVerified *bool  `json:"email_verified"`
+				Verified      *bool  `json:"verified"`
+			}
+			if json.NewDecoder(uiResp.Body).Decode(&claims) == nil && claims.Email != "" {
+				email = claims.Email
+				if claims.EmailVerified != nil {
+					verified = *claims.EmailVerified
+				} else if claims.Verified != nil {
+					verified = *claims.Verified
+				}
+			}
+		}
+	}
+	if (email == "" || !verified) && idToken != "" {
+		jwtEmail, jwtVerified := extractEmailFromJWT(idToken)
+		if jwtEmail != "" {
+			email = jwtEmail
+			if jwtVerified {
+				verified = true
+			}
+		}
+	}
+	return strings.TrimSpace(email), verified
+}
+
+func extractGitHubVerifiedEmail(ctx context.Context, client *http.Client, accessToken string) (string, bool) {
+	if accessToken == "" {
+		return "", false
+	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/user/emails", nil)
+	req.Header.Set("Authorization", "Bearer "+accessToken)
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Project-Baseplate")
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", false
+	}
+	var emails []struct {
+		Email    string `json:"email"`
+		Primary  bool   `json:"primary"`
+		Verified bool   `json:"verified"`
+	}
+	if json.NewDecoder(resp.Body).Decode(&emails) != nil {
+		return "", false
+	}
+	fallback := ""
+	for _, e := range emails {
+		if !e.Verified || strings.TrimSpace(e.Email) == "" {
+			continue
+		}
+		if e.Primary {
+			return strings.TrimSpace(e.Email), true
+		}
+		if fallback == "" {
+			fallback = strings.TrimSpace(e.Email)
+		}
+	}
+	return fallback, fallback != ""
+}
+
+func extractEmailFromJWT(jwt string) (string, bool) {
 	parts := strings.Split(jwt, ".")
 	if len(parts) < 2 {
-		return ""
+		return "", false
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
 	if err != nil {
-		return ""
+		return "", false
 	}
 	var claims struct {
-		Email string `json:"email"`
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
 	}
 	if json.Unmarshal(raw, &claims) != nil {
-		return ""
+		return "", false
 	}
-	return claims.Email
+	return claims.Email, claims.EmailVerified
 }

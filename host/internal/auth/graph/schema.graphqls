@@ -2,6 +2,11 @@ type AuthUser {
   id: ID!
   tenantId: String!
   email: String!
+  displayName: String!
+  avatarUrl: String!
+  presenceStatus: String!
+  totpEnabled: Boolean!
+  requireMfa: Boolean!
   userType: String!
   permissions: [String!]!
 }

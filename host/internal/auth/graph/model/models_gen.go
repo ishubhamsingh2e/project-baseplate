@@ -11,11 +11,16 @@ type AuthSessionPayload struct {
 }
 
 type AuthUser struct {
-	ID          string   `json:"id"`
-	TenantID    string   `json:"tenantId"`
-	Email       string   `json:"email"`
-	UserType    string   `json:"userType"`
-	Permissions []string `json:"permissions"`
+	ID             string   `json:"id"`
+	TenantID       string   `json:"tenantId"`
+	Email          string   `json:"email"`
+	DisplayName    string   `json:"displayName"`
+	AvatarURL      string   `json:"avatarUrl"`
+	PresenceStatus string   `json:"presenceStatus"`
+	TotpEnabled    bool     `json:"totpEnabled"`
+	RequireMfa     bool     `json:"requireMfa"`
+	UserType       string   `json:"userType"`
+	Permissions    []string `json:"permissions"`
 }
 
 type LoginInput struct {

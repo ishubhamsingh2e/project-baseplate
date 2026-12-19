@@ -21,6 +21,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pquerna/otp/totp"
+	"github.com/project-baseplate/baseplate/host/internal/platform/files"
 	"github.com/project-baseplate/baseplate/sdk/go"
 )
 
@@ -52,15 +53,44 @@ type Factor interface {
 
 // UserRecord represents an authenticated user account.
 type UserRecord struct {
-	ID           uuid.UUID
-	TenantID     uuid.UUID
-	UserType     string
-	Email        string
-	PasswordHash string
-	TOTPSecret   string
-	TOTPEnabled  bool
-	IsSuperAdmin bool
-	IsActive     bool
+	ID             uuid.UUID
+	TenantID       uuid.UUID
+	UserType       string
+	Email          string
+	DisplayName    string
+	AvatarURL      string
+	PresenceStatus string
+	PasswordHash   string
+	TOTPSecret     string
+	TOTPEnabled    bool
+	IsSuperAdmin   bool
+	IsActive       bool
+}
+
+// ProfileStore is an optional extension of UserStore for self-service profile updates.
+type ProfileStore interface {
+	UpdateProfile(ctx context.Context, userID uuid.UUID, displayName, presenceStatus string) error
+	UpdateAvatar(ctx context.Context, userID uuid.UUID, avatarURL string) error
+	UpdateEmail(ctx context.Context, userID, tenantID uuid.UUID, newEmail string) error
+	UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error
+}
+
+// NormalizePresenceStatus validates and normalizes user presence status.
+func NormalizePresenceStatus(raw string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "online":
+		return "online", true
+	case "busy":
+		return "busy", true
+	case "away":
+		return "away", true
+	case "offline":
+		return "offline", true
+	case "dnd", "do_not_disturb", "do-not-disturb":
+		return "dnd", true
+	default:
+		return "", false
+	}
 }
 
 // UserStore abstracts user lookup & credential persistence (Postgres or in-memory for tests).
@@ -74,6 +104,7 @@ type UserStore interface {
 var (
 	ErrUserNotFound = errors.New("user not found")
 	ErrUnauthorized = errors.New("unauthorized")
+	ErrEmailInUse   = errors.New("email is already in use")
 )
 
 // HashPassword hashes a plaintext password with Argon2id.
@@ -95,6 +126,7 @@ type Service struct {
 	Store     UserStore
 	Resolve   PermissionResolver
 	pool      *pgxpool.Pool
+	files     files.Storage
 	masterKey string
 	methods   map[string]LoginMethod
 	factors   map[string]Factor
@@ -135,6 +167,10 @@ func (s *Service) SetMethodEnabled(key string, ok bool) {
 	s.enabledMM[key] = ok
 }
 
+func (s *Service) SetFiles(store files.Storage) {
+	s.files = store
+}
+
 // Routes mounts /api/auth/* routes on r.
 func (s *Service) Routes(r chi.Router) {
 	r.Post("/logout", s.handleLogout)
@@ -142,6 +178,7 @@ func (s *Service) Routes(r chi.Router) {
 	r.Post("/refresh", s.handleRefresh)
 	r.Post("/mfa/verify", s.handleMFAVerify)
 	s.registerMFASSORoutes(r)
+	s.registerProfileRoutes(r)
 	for key, m := range s.methods {
 		k := key
 		method := m
@@ -287,15 +324,24 @@ func (s *Service) completeLogin(w http.ResponseWriter, r *http.Request, u UserRe
 	setCSRFCookie(w, csrf)
 
 	p := s.buildPrincipal(r.Context(), u, nil)
+	status := u.PresenceStatus
+	if status == "" {
+		status = "online"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrfToken":     csrf,
 		"user": map[string]any{
-			"id":          u.ID.String(),
-			"tenantId":    u.TenantID.String(),
-			"email":       u.Email,
-			"userType":    u.UserType,
-			"permissions": p.Permissions,
+			"id":             u.ID.String(),
+			"tenantId":       u.TenantID.String(),
+			"email":          u.Email,
+			"displayName":    u.DisplayName,
+			"avatarUrl":      u.AvatarURL,
+			"presenceStatus": status,
+			"totpEnabled":    u.TOTPEnabled,
+			"requireMfa":     s.isMFARequired(r.Context(), u.TenantID),
+			"userType":       u.UserType,
+			"permissions":    p.Permissions,
 		},
 	})
 }
@@ -331,15 +377,24 @@ func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	p := s.buildPrincipal(r.Context(), u, nil)
+	status := u.PresenceStatus
+	if status == "" {
+		status = "online"
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"authenticated": true,
 		"csrfToken":     csrf,
 		"user": map[string]any{
-			"id":          u.ID.String(),
-			"tenantId":    u.TenantID.String(),
-			"email":       u.Email,
-			"userType":    u.UserType,
-			"permissions": p.Permissions,
+			"id":             u.ID.String(),
+			"tenantId":       u.TenantID.String(),
+			"email":          u.Email,
+			"displayName":    u.DisplayName,
+			"avatarUrl":      u.AvatarURL,
+			"presenceStatus": status,
+			"totpEnabled":    u.TOTPEnabled,
+			"requireMfa":     s.isMFARequired(r.Context(), u.TenantID),
+			"userType":       u.UserType,
+			"permissions":    p.Permissions,
 		},
 	})
 }
@@ -558,6 +613,65 @@ func (s *InMemoryUserStore) SetTOTP(_ context.Context, userID uuid.UUID, secret 
 	return nil
 }
 
+func (s *InMemoryUserStore) UpdateProfile(_ context.Context, userID uuid.UUID, displayName, presenceStatus string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrUserNotFound
+	}
+	if displayName != "" {
+		u.DisplayName = displayName
+	}
+	if presenceStatus != "" {
+		u.PresenceStatus = presenceStatus
+	}
+	s.users[userID] = u
+	return nil
+}
+
+func (s *InMemoryUserStore) UpdateAvatar(_ context.Context, userID uuid.UUID, avatarURL string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrUserNotFound
+	}
+	u.AvatarURL = avatarURL
+	s.users[userID] = u
+	return nil
+}
+
+func (s *InMemoryUserStore) UpdateEmail(_ context.Context, userID, tenantID uuid.UUID, newEmail string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrUserNotFound
+	}
+	norm := strings.ToLower(strings.TrimSpace(newEmail))
+	if existingID, exists := s.byEmail[norm]; exists && existingID != userID {
+		return ErrEmailInUse
+	}
+	delete(s.byEmail, strings.ToLower(strings.TrimSpace(u.Email)))
+	u.Email = norm
+	s.users[userID] = u
+	s.byEmail[norm] = userID
+	return nil
+}
+
+func (s *InMemoryUserStore) UpdatePassword(_ context.Context, userID uuid.UUID, passwordHash string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrUserNotFound
+	}
+	u.PasswordHash = passwordHash
+	s.users[userID] = u
+	return nil
+}
+
 func (s *InMemoryUserStore) RegisterAPIKey(rawKey string, userID uuid.UUID, scopes []string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -593,11 +707,13 @@ func (s *PGUserStore) FindByEmail(ctx context.Context, email string) (UserRecord
 	var u UserRecord
 	var totpSecret *string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, tenant_id, user_type, email, password_hash, totp_secret_enc, totp_enabled, is_super_admin, is_active
+		SELECT id, tenant_id, user_type, email, COALESCE(display_name, ''), COALESCE(avatar_url, ''), COALESCE(presence_status, 'online'),
+		       password_hash, totp_secret_enc, totp_enabled, is_super_admin, is_active
 		FROM platform.users
 		WHERE lower(email) = lower($1) AND deleted_at IS NULL
 		LIMIT 1`, email).Scan(
-		&u.ID, &u.TenantID, &u.UserType, &u.Email, &u.PasswordHash, &totpSecret, &u.TOTPEnabled, &u.IsSuperAdmin, &u.IsActive,
+		&u.ID, &u.TenantID, &u.UserType, &u.Email, &u.DisplayName, &u.AvatarURL, &u.PresenceStatus,
+		&u.PasswordHash, &totpSecret, &u.TOTPEnabled, &u.IsSuperAdmin, &u.IsActive,
 	)
 	if err != nil {
 		return UserRecord{}, ErrUserNotFound
@@ -612,10 +728,12 @@ func (s *PGUserStore) FindByID(ctx context.Context, id uuid.UUID) (UserRecord, e
 	var u UserRecord
 	var totpSecret *string
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, tenant_id, user_type, email, password_hash, totp_secret_enc, totp_enabled, is_super_admin, is_active
+		SELECT id, tenant_id, user_type, email, COALESCE(display_name, ''), COALESCE(avatar_url, ''), COALESCE(presence_status, 'online'),
+		       password_hash, totp_secret_enc, totp_enabled, is_super_admin, is_active
 		FROM platform.users
 		WHERE id = $1 AND deleted_at IS NULL`, id).Scan(
-		&u.ID, &u.TenantID, &u.UserType, &u.Email, &u.PasswordHash, &totpSecret, &u.TOTPEnabled, &u.IsSuperAdmin, &u.IsActive,
+		&u.ID, &u.TenantID, &u.UserType, &u.Email, &u.DisplayName, &u.AvatarURL, &u.PresenceStatus,
+		&u.PasswordHash, &totpSecret, &u.TOTPEnabled, &u.IsSuperAdmin, &u.IsActive,
 	)
 	if err != nil {
 		return UserRecord{}, ErrUserNotFound
@@ -633,10 +751,13 @@ func (s *PGUserStore) CreateUser(ctx context.Context, u UserRecord) error {
 	if u.UserType == "" {
 		u.UserType = "staff"
 	}
+	if u.PresenceStatus == "" {
+		u.PresenceStatus = "online"
+	}
 	_, err := s.pool.Exec(ctx, `
-		INSERT INTO platform.users (id, tenant_id, user_type, email, password_hash, is_super_admin, is_active)
-		VALUES ($1, $2, $3, lower($4), $5, $6, $7)`,
-		u.ID, u.TenantID, u.UserType, u.Email, u.PasswordHash, u.IsSuperAdmin, u.IsActive,
+		INSERT INTO platform.users (id, tenant_id, user_type, email, display_name, avatar_url, presence_status, password_hash, is_super_admin, is_active)
+		VALUES ($1, $2, $3, lower($4), $5, $6, $7, $8, $9, $10)`,
+		u.ID, u.TenantID, u.UserType, u.Email, u.DisplayName, u.AvatarURL, u.PresenceStatus, u.PasswordHash, u.IsSuperAdmin, u.IsActive,
 	)
 	return err
 }
@@ -647,6 +768,61 @@ func (s *PGUserStore) SetTOTP(ctx context.Context, userID uuid.UUID, secret stri
 		SET totp_secret_enc = $2, totp_enabled = $3, updated_at = now()
 		WHERE id = $1 AND deleted_at IS NULL`,
 		userID, secret, enabled,
+	)
+	return err
+}
+
+func (s *PGUserStore) UpdateProfile(ctx context.Context, userID uuid.UUID, displayName, presenceStatus string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE platform.users
+		SET display_name = COALESCE(NULLIF($2, ''), display_name),
+		    presence_status = COALESCE(NULLIF($3, ''), presence_status),
+		    updated_at = now()
+		WHERE id = $1 AND deleted_at IS NULL`,
+		userID, displayName, presenceStatus,
+	)
+	return err
+}
+
+func (s *PGUserStore) UpdateAvatar(ctx context.Context, userID uuid.UUID, avatarURL string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE platform.users
+		SET avatar_url = $2, updated_at = now()
+		WHERE id = $1 AND deleted_at IS NULL`,
+		userID, avatarURL,
+	)
+	return err
+}
+
+func (s *PGUserStore) UpdateEmail(ctx context.Context, userID, tenantID uuid.UUID, newEmail string) error {
+	norm := strings.ToLower(strings.TrimSpace(newEmail))
+	var count int
+	if err := s.pool.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM platform.users
+		WHERE tenant_id = $1 AND lower(email) = $2 AND id <> $3 AND deleted_at IS NULL`,
+		tenantID, norm, userID,
+	).Scan(&count); err != nil {
+		return err
+	}
+	if count > 0 {
+		return ErrEmailInUse
+	}
+	_, err := s.pool.Exec(ctx, `
+		UPDATE platform.users
+		SET email = $2, updated_at = now()
+		WHERE id = $1 AND deleted_at IS NULL`,
+		userID, norm,
+	)
+	return err
+}
+
+func (s *PGUserStore) UpdatePassword(ctx context.Context, userID uuid.UUID, passwordHash string) error {
+	_, err := s.pool.Exec(ctx, `
+		UPDATE platform.users
+		SET password_hash = $2, updated_at = now()
+		WHERE id = $1 AND deleted_at IS NULL`,
+		userID, passwordHash,
 	)
 	return err
 }

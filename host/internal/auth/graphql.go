@@ -61,12 +61,21 @@ func (s *Service) toGraphUser(ctx context.Context, u UserRecord) *model.AuthUser
 	if perms == nil {
 		perms = []string{}
 	}
+	status := u.PresenceStatus
+	if status == "" {
+		status = "online"
+	}
 	return &model.AuthUser{
-		ID:          u.ID.String(),
-		TenantID:    u.TenantID.String(),
-		Email:       u.Email,
-		UserType:    u.UserType,
-		Permissions: perms,
+		ID:             u.ID.String(),
+		TenantID:       u.TenantID.String(),
+		Email:          u.Email,
+		DisplayName:    u.DisplayName,
+		AvatarURL:      u.AvatarURL,
+		PresenceStatus: status,
+		TotpEnabled:    u.TOTPEnabled,
+		RequireMfa:     s.isMFARequired(ctx, u.TenantID),
+		UserType:       u.UserType,
+		Permissions:    perms,
 	}
 }
 

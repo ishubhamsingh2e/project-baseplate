@@ -44,11 +44,16 @@ type ComplexityRoot struct {
 	}
 
 	AuthUser struct {
-		Email       func(childComplexity int) int
-		ID          func(childComplexity int) int
-		Permissions func(childComplexity int) int
-		TenantID    func(childComplexity int) int
-		UserType    func(childComplexity int) int
+		AvatarURL      func(childComplexity int) int
+		DisplayName    func(childComplexity int) int
+		Email          func(childComplexity int) int
+		ID             func(childComplexity int) int
+		Permissions    func(childComplexity int) int
+		PresenceStatus func(childComplexity int) int
+		RequireMfa     func(childComplexity int) int
+		TenantID       func(childComplexity int) int
+		TotpEnabled    func(childComplexity int) int
+		UserType       func(childComplexity int) int
 	}
 
 	LogoutPayload struct {
@@ -130,6 +135,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.AuthSessionPayload.User(childComplexity), true
 
+	case "AuthUser.avatarUrl":
+		if e.ComplexityRoot.AuthUser.AvatarURL == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthUser.AvatarURL(childComplexity), true
+	case "AuthUser.displayName":
+		if e.ComplexityRoot.AuthUser.DisplayName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthUser.DisplayName(childComplexity), true
 	case "AuthUser.email":
 		if e.ComplexityRoot.AuthUser.Email == nil {
 			break
@@ -148,12 +165,30 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.AuthUser.Permissions(childComplexity), true
+	case "AuthUser.presenceStatus":
+		if e.ComplexityRoot.AuthUser.PresenceStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthUser.PresenceStatus(childComplexity), true
+	case "AuthUser.requireMfa":
+		if e.ComplexityRoot.AuthUser.RequireMfa == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthUser.RequireMfa(childComplexity), true
 	case "AuthUser.tenantId":
 		if e.ComplexityRoot.AuthUser.TenantID == nil {
 			break
 		}
 
 		return e.ComplexityRoot.AuthUser.TenantID(childComplexity), true
+	case "AuthUser.totpEnabled":
+		if e.ComplexityRoot.AuthUser.TotpEnabled == nil {
+			break
+		}
+
+		return e.ComplexityRoot.AuthUser.TotpEnabled(childComplexity), true
 	case "AuthUser.userType":
 		if e.ComplexityRoot.AuthUser.UserType == nil {
 			break
@@ -301,6 +336,11 @@ var sources = []*ast.Source{
   id: ID!
   tenantId: String!
   email: String!
+  displayName: String!
+  avatarUrl: String!
+  presenceStatus: String!
+  totpEnabled: Boolean!
+  requireMfa: Boolean!
   userType: String!
   permissions: [String!]!
 }
@@ -369,6 +409,16 @@ func (ec *executionContext) childFields_AuthUser(ctx context.Context, field grap
 		return ec.fieldContext_AuthUser_tenantId(ctx, field)
 	case "email":
 		return ec.fieldContext_AuthUser_email(ctx, field)
+	case "displayName":
+		return ec.fieldContext_AuthUser_displayName(ctx, field)
+	case "avatarUrl":
+		return ec.fieldContext_AuthUser_avatarUrl(ctx, field)
+	case "presenceStatus":
+		return ec.fieldContext_AuthUser_presenceStatus(ctx, field)
+	case "totpEnabled":
+		return ec.fieldContext_AuthUser_totpEnabled(ctx, field)
+	case "requireMfa":
+		return ec.fieldContext_AuthUser_requireMfa(ctx, field)
 	case "userType":
 		return ec.fieldContext_AuthUser_userType(ctx, field)
 	case "permissions":
@@ -808,6 +858,121 @@ func (ec *executionContext) _AuthUser_email(ctx context.Context, field graphql.C
 }
 func (ec *executionContext) fieldContext_AuthUser_email(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
 	return graphql.NewScalarFieldContext("AuthUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthUser_displayName(ctx context.Context, field graphql.CollectedField, obj *model.AuthUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthUser_displayName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DisplayName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthUser_displayName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthUser_avatarUrl(ctx context.Context, field graphql.CollectedField, obj *model.AuthUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthUser_avatarUrl(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.AvatarURL, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthUser_avatarUrl(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthUser_presenceStatus(ctx context.Context, field graphql.CollectedField, obj *model.AuthUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthUser_presenceStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.PresenceStatus, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthUser_presenceStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthUser", field, false, false, "String")
+}
+
+func (ec *executionContext) _AuthUser_totpEnabled(ctx context.Context, field graphql.CollectedField, obj *model.AuthUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthUser_totpEnabled(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotpEnabled, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthUser_totpEnabled(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthUser", field, false, false, "Boolean")
+}
+
+func (ec *executionContext) _AuthUser_requireMfa(ctx context.Context, field graphql.CollectedField, obj *model.AuthUser) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_AuthUser_requireMfa(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.RequireMfa, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
+			return ec.marshalNBoolean2bool(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_AuthUser_requireMfa(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("AuthUser", field, false, false, "Boolean")
 }
 
 func (ec *executionContext) _AuthUser_userType(ctx context.Context, field graphql.CollectedField, obj *model.AuthUser) (ret graphql.Marshaler) {
@@ -2394,6 +2559,31 @@ func (ec *executionContext) _AuthUser(ctx context.Context, sel ast.SelectionSet,
 			}
 		case "email":
 			out.Values[i] = ec._AuthUser_email(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "displayName":
+			out.Values[i] = ec._AuthUser_displayName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "avatarUrl":
+			out.Values[i] = ec._AuthUser_avatarUrl(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "presenceStatus":
+			out.Values[i] = ec._AuthUser_presenceStatus(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totpEnabled":
+			out.Values[i] = ec._AuthUser_totpEnabled(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "requireMfa":
+			out.Values[i] = ec._AuthUser_requireMfa(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}

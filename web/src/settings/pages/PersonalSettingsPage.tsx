@@ -1,25 +1,41 @@
 import * as React from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Badge,
   Button,
   FormEngine,
-  Input,
   StickyActionBar,
   cn,
   setFavicon,
   toast,
   type FormFieldset,
 } from "@platform/ui";
-import { getCSRFCookie, useAuth } from "@platform/web-sdk";
+import { useAuth, type UserPresenceStatus } from "@platform/web-sdk";
 import { themeConfig } from "@theme-config";
+import {
+  USER_PRESENCE_OPTIONS,
+  buildAuthHeaders,
+  updateUserProfile,
+} from "../../lib/user-presence";
+import {
+  ProfileAvatarControl,
+  TotpMfaSection,
+  UpdateEmailButton,
+  UpdatePasswordButton,
+} from "../components/PersonalSecurityForms";
 
 type ThemeMode = "light" | "dark" | "system";
 
 interface PersonalValues {
+  displayName: string;
+  presenceStatus: UserPresenceStatus;
   email: string;
   userType: string;
   tenantId: string;
+  newEmail: string;
+  emailCurrentPassword: string;
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
   theme: ThemeMode;
 }
 
@@ -94,122 +110,6 @@ function ThemePreviewCard({ mode }: { mode: ThemeMode }) {
   );
 }
 
-function buildAuthHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  const csrf = getCSRFCookie();
-  if (csrf) headers["X-CSRF-Token"] = csrf;
-  return headers;
-}
-
-function TotpMfaSection({
-  mfaEnabled,
-  enrollSecret,
-  enrollUrl,
-  mfaCode,
-  setMfaCode,
-  mfaBusy,
-  onBeginEnroll,
-  onConfirmEnroll,
-  onCancelEnroll,
-  onDisableTOTP,
-}: {
-  mfaEnabled: boolean;
-  enrollSecret: string | null;
-  enrollUrl: string | null;
-  mfaCode: string;
-  setMfaCode: (code: string) => void;
-  mfaBusy: boolean;
-  onBeginEnroll: () => void;
-  onConfirmEnroll: () => void;
-  onCancelEnroll: () => void;
-  onDisableTOTP: () => void;
-}) {
-  return (
-    <div className="space-y-3 max-w-md">
-      <div className="flex items-center gap-2">
-        <Badge variant={mfaEnabled ? "default" : "secondary"}>
-          {mfaEnabled ? "Enabled" : "Not Enabled"}
-        </Badge>
-        {!mfaEnabled && !enrollSecret && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={mfaBusy}
-            onClick={onBeginEnroll}
-          >
-            Enable TOTP
-          </Button>
-        )}
-      </div>
-
-      {enrollSecret && (
-        <div className="space-y-2 rounded-md border border-border bg-muted/20 p-3 text-xs">
-          <div className="font-medium">
-            Add this secret to your authenticator app:
-          </div>
-          <code className="block break-all rounded bg-background px-2 py-1 font-mono text-[11px]">
-            {enrollSecret}
-          </code>
-          {enrollUrl && (
-            <div className="break-all text-[11px] text-muted-foreground">
-              URI: {enrollUrl}
-            </div>
-          )}
-          <div className="flex items-center gap-2 pt-1">
-            <Input
-              value={mfaCode}
-              onChange={(e) => setMfaCode(e.target.value)}
-              placeholder="6-digit code"
-              maxLength={8}
-              className="h-8 w-36 font-mono text-xs"
-            />
-            <Button
-              type="button"
-              size="sm"
-              disabled={mfaBusy || mfaCode.trim().length < 6}
-              onClick={onConfirmEnroll}
-            >
-              Confirm
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={onCancelEnroll}
-            >
-              Cancel
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {mfaEnabled && (
-        <div className="flex items-center gap-2">
-          <Input
-            value={mfaCode}
-            onChange={(e) => setMfaCode(e.target.value)}
-            placeholder="Current 6-digit code"
-            maxLength={8}
-            className="h-8 w-40 font-mono text-xs"
-          />
-          <Button
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={mfaBusy || mfaCode.trim().length < 6}
-            onClick={onDisableTOTP}
-          >
-            Disable TOTP
-          </Button>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function ThemeModeSelector({
   themeMode,
   onSelectTheme,
@@ -262,27 +162,15 @@ function ThemeModeSelector({
   );
 }
 
-export function PersonalSettingsPage() {
-  const { user } = useAuth();
+function useTotpActions(
+  mfaRequired: boolean,
+  refresh: () => Promise<void>,
+) {
   const qc = useQueryClient();
-  const [themeMode, setThemeMode] = React.useState<ThemeMode>(getStoredThemeMode);
   const [enrollSecret, setEnrollSecret] = React.useState<string | null>(null);
   const [enrollUrl, setEnrollUrl] = React.useState<string | null>(null);
   const [mfaCode, setMfaCode] = React.useState("");
   const [mfaBusy, setMfaBusy] = React.useState(false);
-
-  const { data: mfaStatus } = useQuery({
-    queryKey: ["auth", "mfa", "totpStatus"],
-    queryFn: async () => {
-      const res = await fetch("/api/auth/mfa/totp/status", {
-        credentials: "include",
-      });
-      if (!res.ok) return { enabled: false };
-      return (await res.json()) as { enabled?: boolean };
-    },
-    retry: false,
-  });
-  const mfaEnabled = Boolean(mfaStatus?.enabled);
 
   const handleBeginEnroll = React.useCallback(async () => {
     setMfaBusy(true);
@@ -290,7 +178,7 @@ export function PersonalSettingsPage() {
       const res = await fetch("/api/auth/mfa/totp/enroll", {
         method: "POST",
         credentials: "include",
-        headers: buildAuthHeaders(),
+        headers: buildAuthHeaders(true),
       });
       if (!res.ok) throw new Error(await res.text());
       const data = (await res.json()) as {
@@ -300,7 +188,9 @@ export function PersonalSettingsPage() {
       setEnrollSecret(data.secret);
       setEnrollUrl(data.otpauthUrl);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to start TOTP setup");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to start TOTP setup",
+      );
     } finally {
       setMfaBusy(false);
     }
@@ -312,11 +202,15 @@ export function PersonalSettingsPage() {
       const res = await fetch("/api/auth/mfa/totp/confirm", {
         method: "POST",
         credentials: "include",
-        headers: buildAuthHeaders(),
+        headers: buildAuthHeaders(true),
         body: JSON.stringify({ code: mfaCode.trim() }),
       });
       if (!res.ok) throw new Error(await res.text());
-      qc.setQueryData(["auth", "mfa", "totpStatus"], { enabled: true });
+      qc.setQueryData(["auth", "mfa", "totpStatus"], {
+        enabled: true,
+        required: mfaRequired,
+      });
+      await refresh();
       setEnrollSecret(null);
       setEnrollUrl(null);
       setMfaCode("");
@@ -326,7 +220,7 @@ export function PersonalSettingsPage() {
     } finally {
       setMfaBusy(false);
     }
-  }, [mfaCode, qc]);
+  }, [mfaCode, mfaRequired, qc, refresh]);
 
   const handleDisableTOTP = React.useCallback(async () => {
     setMfaBusy(true);
@@ -334,19 +228,333 @@ export function PersonalSettingsPage() {
       const res = await fetch("/api/auth/mfa/totp/disable", {
         method: "POST",
         credentials: "include",
-        headers: buildAuthHeaders(),
+        headers: buildAuthHeaders(true),
         body: JSON.stringify({ code: mfaCode.trim() }),
       });
       if (!res.ok) throw new Error(await res.text());
-      qc.setQueryData(["auth", "mfa", "totpStatus"], { enabled: false });
+      qc.setQueryData(["auth", "mfa", "totpStatus"], {
+        enabled: false,
+        required: mfaRequired,
+      });
+      await refresh();
       setMfaCode("");
       toast.success("Two-factor authentication disabled");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to disable TOTP");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to disable TOTP",
+      );
     } finally {
       setMfaBusy(false);
     }
-  }, [mfaCode, qc]);
+  }, [mfaCode, mfaRequired, qc, refresh]);
+
+  return {
+    enrollSecret,
+    enrollUrl,
+    mfaCode,
+    setMfaCode,
+    mfaBusy,
+    handleBeginEnroll,
+    handleConfirmEnroll,
+    handleDisableTOTP,
+    cancelEnroll: () => {
+      setEnrollSecret(null);
+      setEnrollUrl(null);
+      setMfaCode("");
+    },
+  };
+}
+
+function buildPersonalFieldsets({
+  avatarUrl,
+  initials,
+  resolvedDisplayName,
+  refresh,
+  themeMode,
+  selectTheme,
+  mfaEnabled,
+  mfaRequired,
+  totp,
+}: {
+  avatarUrl?: string;
+  initials: string;
+  resolvedDisplayName: string;
+  refresh: () => Promise<void>;
+  themeMode: ThemeMode;
+  selectTheme: (mode: ThemeMode) => void;
+  mfaEnabled: boolean;
+  mfaRequired: boolean;
+  totp: ReturnType<typeof useTotpActions>;
+}): FormFieldset<PersonalValues>[] {
+  return [
+      {
+        id: "account",
+        title: "Profile & Presence",
+        description:
+          "Manage your profile photo, display name, and availability status.",
+        fields: [
+          {
+            name: "email",
+            label: "Profile Photo",
+            type: "custom",
+            render: () => (
+              <ProfileAvatarControl
+                avatarUrl={avatarUrl}
+                initials={initials}
+                displayName={resolvedDisplayName}
+                onUpdated={refresh}
+              />
+            ),
+          },
+          {
+            name: "displayName",
+            label: "Display Name",
+            type: "text",
+            placeholder: "Your name",
+          },
+          {
+            name: "presenceStatus",
+            label: "Availability Status",
+            type: "select",
+            options: USER_PRESENCE_OPTIONS.map((opt) => ({
+              label: opt.label,
+              value: opt.value,
+            })),
+          },
+          {
+            name: "email",
+            label: "Email",
+            type: "readonly",
+          },
+          {
+            name: "userType",
+            label: "Account Type",
+            type: "readonly",
+          },
+          {
+            name: "tenantId",
+            label: "Tenant ID",
+            type: "readonly",
+          },
+          {
+            name: "displayName",
+            label: "",
+            type: "custom",
+            render: ({ form }) => (
+              <Button
+                type="button"
+                size="sm"
+                onClick={async () => {
+                  const vals = form.getValues();
+                  try {
+                    await updateUserProfile({
+                      displayName: vals.displayName.trim(),
+                      presenceStatus: vals.presenceStatus,
+                    });
+                    await refresh();
+                    toast.success("Profile updated");
+                  } catch (err) {
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Failed to update profile",
+                    );
+                  }
+                }}
+              >
+                Save Profile
+              </Button>
+            ),
+          },
+        ],
+      },
+      {
+        id: "email-update",
+        title: "Change Email",
+        description:
+          "Update your login email address. Requires your current password.",
+        fields: [
+          {
+            name: "newEmail",
+            label: "New Email Address",
+            type: "email",
+            placeholder: "you@example.com",
+          },
+          {
+            name: "emailCurrentPassword",
+            label: "Current Password",
+            type: "password",
+          },
+          {
+            name: "newEmail",
+            label: "",
+            type: "custom",
+            render: ({ form }) => (
+              <UpdateEmailButton
+                onSubmitEmail={async () => {
+                  const vals = form.getValues();
+                  const nextEmail = vals.newEmail.trim();
+                  if (!nextEmail || !nextEmail.includes("@")) {
+                    throw new Error("Please enter a valid email address.");
+                  }
+                  if (!vals.emailCurrentPassword) {
+                    throw new Error("Current password is required.");
+                  }
+                  const res = await fetch("/api/auth/me/email", {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: buildAuthHeaders(true),
+                    body: JSON.stringify({
+                      email: nextEmail,
+                      currentPassword: vals.emailCurrentPassword,
+                    }),
+                  });
+                  if (!res.ok) {
+                    throw new Error(
+                      (await res.text()).trim() || "Failed to update email",
+                    );
+                  }
+                  form.setValue("emailCurrentPassword", "");
+                  await refresh();
+                  toast.success("Email address updated");
+                }}
+              />
+            ),
+          },
+        ],
+      },
+      {
+        id: "password-update",
+        title: "Change Password",
+        description:
+          "Update your password using your current password and workspace policy requirements.",
+        fields: [
+          {
+            name: "currentPassword",
+            label: "Current Password",
+            type: "password",
+          },
+          {
+            name: "newPassword",
+            label: "New Password",
+            type: "password",
+            showStrengthMeter: true,
+          },
+          {
+            name: "confirmPassword",
+            label: "Confirm New Password",
+            type: "password",
+          },
+          {
+            name: "newPassword",
+            label: "",
+            type: "custom",
+            render: ({ form }) => (
+              <UpdatePasswordButton
+                onSubmitPassword={async () => {
+                  const vals = form.getValues();
+                  if (!vals.currentPassword) {
+                    throw new Error("Current password is required.");
+                  }
+                  if (!vals.newPassword || vals.newPassword.length < 8) {
+                    throw new Error(
+                      "New password must be at least 8 characters.",
+                    );
+                  }
+                  if (vals.newPassword !== vals.confirmPassword) {
+                    throw new Error("New passwords do not match.");
+                  }
+                  const res = await fetch("/api/auth/me/password", {
+                    method: "PUT",
+                    credentials: "include",
+                    headers: buildAuthHeaders(true),
+                    body: JSON.stringify({
+                      currentPassword: vals.currentPassword,
+                      newPassword: vals.newPassword,
+                    }),
+                  });
+                  if (!res.ok) {
+                    throw new Error(
+                      (await res.text()).trim() || "Failed to update password",
+                    );
+                  }
+                  form.setValue("currentPassword", "");
+                  form.setValue("newPassword", "");
+                  form.setValue("confirmPassword", "");
+                  toast.success("Password updated");
+                }}
+              />
+            ),
+          },
+        ],
+      },
+      {
+        id: "security-mfa",
+        title: "Two-Factor Authentication (TOTP)",
+        description:
+          "Protect your account with an authenticator app verification code.",
+        fields: [
+          {
+            name: "userType",
+            label: "MFA Status",
+            type: "custom",
+            render: () => (
+              <TotpMfaSection
+                mfaEnabled={mfaEnabled}
+                mfaRequired={mfaRequired}
+                enrollSecret={totp.enrollSecret}
+                enrollUrl={totp.enrollUrl}
+                mfaCode={totp.mfaCode}
+                setMfaCode={totp.setMfaCode}
+                mfaBusy={totp.mfaBusy}
+                onBeginEnroll={totp.handleBeginEnroll}
+                onConfirmEnroll={totp.handleConfirmEnroll}
+                onCancelEnroll={totp.cancelEnroll}
+                onDisableTOTP={totp.handleDisableTOTP}
+              />
+            ),
+          },
+        ],
+      },
+      {
+        id: "appearance",
+        title: "Appearance",
+        description: `Customize how ${themeConfig.appName} looks on this device.`,
+        fields: [
+          {
+            name: "theme",
+            label: "Color Theme",
+            type: "custom",
+            render: () => (
+              <ThemeModeSelector
+                themeMode={themeMode}
+                onSelectTheme={selectTheme}
+              />
+            ),
+          },
+        ],
+      },
+  ];
+}
+
+export function PersonalSettingsPage() {
+  const { user, refresh } = useAuth();
+  const [themeMode, setThemeMode] = React.useState<ThemeMode>(getStoredThemeMode);
+
+  const { data: mfaStatus } = useQuery({
+    queryKey: ["auth", "mfa", "totpStatus"],
+    queryFn: async () => {
+      const res = await fetch("/api/auth/mfa/totp/status", {
+        credentials: "include",
+      });
+      if (!res.ok) return { enabled: false, required: false };
+      return (await res.json()) as { enabled?: boolean; required?: boolean };
+    },
+    retry: false,
+  });
+  const mfaEnabled = Boolean(mfaStatus?.enabled ?? user?.totpEnabled);
+  const mfaRequired = Boolean(mfaStatus?.required ?? user?.requireMfa);
+  const totp = useTotpActions(mfaRequired, refresh);
 
   const selectTheme = React.useCallback((nextMode: ThemeMode) => {
     setThemeMode(nextMode);
@@ -381,91 +589,33 @@ export function PersonalSettingsPage() {
     };
   }, []);
 
-  const fieldsets = React.useMemo<FormFieldset<PersonalValues>[]>(
-    () => [
-      {
-        id: "account",
-        title: "Account Profile",
-        description: "Your signed-in identity and active workspace.",
-        fields: [
-          {
-            name: "email",
-            label: "Email",
-            type: "readonly",
-          },
-          {
-            name: "userType",
-            label: "Account Type",
-            type: "readonly",
-          },
-          {
-            name: "tenantId",
-            label: "Tenant ID",
-            type: "readonly",
-          },
-        ],
-      },
-      {
-        id: "security-mfa",
-        title: "Two-Factor Authentication (TOTP)",
-        description:
-          "Protect your account with an authenticator app verification code.",
-        fields: [
-          {
-            name: "userType",
-            label: "MFA Status",
-            type: "custom",
-            render: () => (
-              <TotpMfaSection
-                mfaEnabled={mfaEnabled}
-                enrollSecret={enrollSecret}
-                enrollUrl={enrollUrl}
-                mfaCode={mfaCode}
-                setMfaCode={setMfaCode}
-                mfaBusy={mfaBusy}
-                onBeginEnroll={handleBeginEnroll}
-                onConfirmEnroll={handleConfirmEnroll}
-                onCancelEnroll={() => {
-                  setEnrollSecret(null);
-                  setEnrollUrl(null);
-                  setMfaCode("");
-                }}
-                onDisableTOTP={handleDisableTOTP}
-              />
-            ),
-          },
-        ],
-      },
-      {
-        id: "appearance",
-        title: "Appearance",
-        description: `Customize how ${themeConfig.appName} looks on this device.`,
-        fields: [
-          {
-            name: "theme",
-            label: "Color Theme",
-            type: "custom",
-            render: () => (
-              <ThemeModeSelector
-                themeMode={themeMode}
-                onSelectTheme={selectTheme}
-              />
-            ),
-          },
-        ],
-      },
-    ],
+  const resolvedDisplayName =
+    user?.displayName?.trim() || user?.email?.split("@")[0] || "Account";
+  const initials = resolvedDisplayName.slice(0, 2).toUpperCase();
+
+  const fieldsets = React.useMemo(
+    () =>
+      buildPersonalFieldsets({
+        avatarUrl: user?.avatarUrl,
+        initials,
+        resolvedDisplayName,
+        refresh,
+        themeMode,
+        selectTheme,
+        mfaEnabled,
+        mfaRequired,
+        totp,
+      }),
     [
+      user?.avatarUrl,
+      initials,
+      resolvedDisplayName,
+      refresh,
       themeMode,
       selectTheme,
       mfaEnabled,
-      enrollSecret,
-      enrollUrl,
-      mfaCode,
-      mfaBusy,
-      handleBeginEnroll,
-      handleConfirmEnroll,
-      handleDisableTOTP,
+      mfaRequired,
+      totp,
     ],
   );
 
@@ -473,9 +623,16 @@ export function PersonalSettingsPage() {
     <FormEngine<any, PersonalValues>
       fieldsets={fieldsets}
       defaultValues={{
+        displayName: user?.displayName ?? "",
+        presenceStatus: user?.presenceStatus ?? "online",
         email: user?.email ?? "",
         userType: user?.userType ?? "staff",
         tenantId: user?.tenantId ?? "",
+        newEmail: user?.email ?? "",
+        emailCurrentPassword: "",
+        currentPassword: "",
+        newPassword: "",
+        confirmPassword: "",
         theme: themeMode,
       }}
       view="master"
@@ -485,7 +642,7 @@ export function PersonalSettingsPage() {
       header={
         <StickyActionBar
           title="Personal & Preferences"
-          subtitle="Account identity and local workspace appearance"
+          subtitle="Profile, security credentials, two-factor authentication, and workspace appearance"
         />
       }
       onSubmit={() => {}}
