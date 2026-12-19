@@ -36,10 +36,11 @@ import {
   useNotifications,
   type NotificationEntry,
   type ModuleDef,
+  type UserPresenceStatus,
 } from "@platform/web-sdk";
+import { getPresenceOption } from "../lib/user-presence";
 import { themeConfig } from "@theme-config";
 import {
-  ArrowsClockwise,
   Bell,
   BookBookmark,
   Cube,
@@ -47,6 +48,7 @@ import {
   Gear,
   Keyboard,
   Moon,
+  Power,
   SidebarSimple,
   Sun,
 } from "@phosphor-icons/react";
@@ -223,10 +225,10 @@ function LayoutHeaderRight({
           className="size-8 rounded-lg text-muted-foreground hover:bg-background/80 hover:text-foreground cursor-pointer"
         >
           <AppIcon
-            icon={ArrowsClockwise}
+            icon={Power}
             size={15}
             color="muted"
-            className={isRestarting ? "animate-spin" : undefined}
+            className={isRestarting ? "animate-pulse" : undefined}
           />
         </Button>
       )}
@@ -243,6 +245,8 @@ function LayoutNavigationRail({
   isUserMenuOpen,
   userInitials,
   userEmail,
+  userAvatarUrl,
+  userStatus,
   onSelectModule,
   onSelectSettings,
   onToggleUserMenu,
@@ -255,6 +259,8 @@ function LayoutNavigationRail({
   isUserMenuOpen: boolean;
   userInitials: string;
   userEmail: string;
+  userAvatarUrl?: string;
+  userStatus?: UserPresenceStatus;
   onSelectModule: (moduleId: string) => void;
   onSelectSettings: () => void;
   onToggleUserMenu: () => void;
@@ -390,8 +396,21 @@ function LayoutNavigationRail({
                     isUserMenuOpen && "ring-2 ring-primary/40",
                   )}
                 >
-                  <span>{userInitials}</span>
-                  <span className="absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full bg-emerald-500 ring-2 ring-card" />
+                  {userAvatarUrl ? (
+                    <img
+                      src={userAvatarUrl}
+                      alt={userEmail}
+                      className="size-full rounded-lg object-cover"
+                    />
+                  ) : (
+                    <span>{userInitials}</span>
+                  )}
+                  <span
+                    className={cn(
+                      "absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-card",
+                      getPresenceOption(userStatus).dotClass,
+                    )}
+                  />
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="right" sideOffset={10}>
@@ -513,7 +532,7 @@ function RestartApplicationDialog({
 
 function useLayoutController(modules: ModuleDef[]) {
   const isLg = useIsLargeScreen();
-  const { loading, user, logout } = useAuth();
+  const { loading, user, logout, refresh } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -841,11 +860,27 @@ function useLayoutController(modules: ModuleDef[]) {
 
   useShortcuts(globalShortcuts);
 
+  const requiresMfaSetup = Boolean(
+    user?.requireMfa &&
+    !user?.totpEnabled &&
+    location.pathname !== "/settings/personal",
+  );
+  const userInitials = (
+    user?.displayName?.trim() ||
+    user?.email?.split("@")[0] ||
+    "AD"
+  )
+    .slice(0, 2)
+    .toUpperCase();
+
   return {
     isLg,
     loading,
     user,
+    requiresMfaSetup,
+    userInitials,
     logout,
+    refresh,
     location,
     navigate,
     isDark,
@@ -906,9 +941,9 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
     );
   }
 
-  const userInitials = (c.user.email.split("@")[0] || "AD")
-    .slice(0, 2)
-    .toUpperCase();
+  if (c.requiresMfaSetup) {
+    return <Navigate to="/settings/personal" replace />;
+  }
 
   return (
     <TooltipProvider delay={120}>
@@ -982,8 +1017,10 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
             isSidebarCollapsed={c.isSidebarCollapsed}
             isSettingsRoute={c.isSettingsRoute}
             isUserMenuOpen={c.isUserMenuOpen}
-            userInitials={userInitials}
+            userInitials={c.userInitials}
             userEmail={c.user.email}
+            userAvatarUrl={c.user.avatarUrl}
+            userStatus={c.user.presenceStatus}
             onSelectModule={c.handleSelectModule}
             onSelectSettings={c.handleSelectSettings}
             onToggleUserMenu={() => c.setIsUserMenuOpen((prev) => !prev)}
@@ -1034,7 +1071,9 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
           }}
           isUserMenuOpen={c.isUserMenuOpen}
           onToggleUserMenu={() => c.setIsUserMenuOpen((prev) => !prev)}
-          userInitials={userInitials}
+          userInitials={c.userInitials}
+          userAvatarUrl={c.user.avatarUrl}
+          userStatus={c.user.presenceStatus}
         />
 
         <UserMenuPopover
@@ -1053,8 +1092,12 @@ export function Layout({ modules }: { modules: ModuleDef[] }) {
             c.setIsShortcutsOpen(true);
           }}
           onSignOut={() => void c.logout()}
+          onStatusUpdated={c.refresh}
           isDark={c.isDark}
           userEmail={c.user.email}
+          userDisplayName={c.user.displayName}
+          userAvatarUrl={c.user.avatarUrl}
+          userStatus={c.user.presenceStatus}
           userRole={c.user.userType || "Admin"}
         />
 

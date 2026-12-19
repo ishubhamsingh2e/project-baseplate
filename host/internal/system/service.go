@@ -24,7 +24,6 @@ import (
 	"github.com/project-baseplate/baseplate/host/internal/auth"
 	"github.com/project-baseplate/baseplate/host/internal/authz"
 	"github.com/project-baseplate/baseplate/host/internal/config"
-	"github.com/project-baseplate/baseplate/host/internal/connectors"
 	"github.com/project-baseplate/baseplate/host/internal/platform/files"
 	"github.com/project-baseplate/baseplate/host/internal/platform/logging"
 	"github.com/project-baseplate/baseplate/host/internal/platform/notify"
@@ -42,18 +41,17 @@ type ModuleProvider interface {
 
 // Service handles /api/system/* endpoints for platform settings, auth policies, RBAC, services, and operations.
 type Service struct {
-	pool       *pgxpool.Pool
-	cfg        config.Config
-	az         *authz.Service
-	audit      *audit.Service
-	modules    ModuleProvider
-	logger     *logging.Manager
-	scheduler  *scheduler.Service
-	notifier   *notify.Service
-	updater    *updates.Manager
-	connectors *connectors.Manager
-	files      files.Storage
-	onRestart  func()
+	pool      *pgxpool.Pool
+	cfg       config.Config
+	az        *authz.Service
+	audit     *audit.Service
+	modules   ModuleProvider
+	logger    *logging.Manager
+	scheduler *scheduler.Service
+	notifier  *notify.Service
+	updater   *updates.Manager
+	files     files.Storage
+	onRestart func()
 
 	mu           sync.RWMutex
 	memSettings  map[string]map[string]any // tenantID:namespace -> map
@@ -104,11 +102,6 @@ func (s *Service) SetNotifier(n *notify.Service) {
 // SetUpdater attaches the platform/plugin/module update & rollback manager.
 func (s *Service) SetUpdater(u *updates.Manager) {
 	s.updater = u
-}
-
-// SetConnectors attaches the service connector registry and tenant router.
-func (s *Service) SetConnectors(c *connectors.Manager) {
-	s.connectors = c
 }
 
 // Routes mounts /api/system/* endpoints on r. Caller must wrap with auth.RequireAuth.
@@ -243,35 +236,9 @@ func (s *Service) defaultSettings(ns string) map[string]any {
 			"timezone":     "UTC",
 			"dateFormat":   "YYYY-MM-DD",
 			"maintenance":  false,
-			"runtime": map[string]any{
-				"bindAddr":    s.cfg.BindAddr,
-				"environment": s.cfg.Environment,
-				"logLevel":    s.cfg.LogLevel,
-				"modulesDir":  s.cfg.ModulesDir,
-				"devMode":     s.cfg.DevMode,
-				"databaseSet": s.cfg.DatabaseURL != "",
-				"redisSet":    s.cfg.RedisURL != "",
-			},
-		}
-	case "notifications":
-		return map[string]any{
-			"smtpHost":    "localhost",
-			"smtpPort":    1025,
-			"smtpUser":    "",
-			"smtpPass":    "",
-			"fromAddress": "no-reply@baseplate.local",
-			"useTLS":      false,
-		}
-	case "files":
-		return map[string]any{
-			"storageDriver":   "local",
-			"localPath":       "./dist/files",
-			"maxFileSizeMb":   25,
-			"allowedMimeList": "image/png,image/jpeg,application/pdf,text/csv",
 		}
 	case "reporting":
 		return map[string]any{
-			"defaultFormat":       "xlsx",
 			"retentionDays":       30,
 			"asyncRowThreshold":   1000,
 			"includeAuditHeaders": true,
@@ -699,55 +666,31 @@ func (s *Service) handlePutAuthPolicies(w http.ResponseWriter, r *http.Request) 
 }
 
 type AuthProvider struct {
-	ID           string `json:"id"`
-	Kind         string `json:"kind"`
-	Name         string `json:"name"`
-	IssuerURL    string `json:"issuerUrl"`
-	ClientID     string `json:"clientId"`
-	ClientSecret string `json:"clientSecret,omitempty"`
-	Enabled      bool   `json:"enabled"`
+	ID               string `json:"id"`
+	Slug             string `json:"slug"`
+	Kind             string `json:"kind"`
+	Name             string `json:"name"`
+	Protocol         string `json:"protocol"`
+	IssuerURL        string `json:"issuerUrl"`
+	AuthorizationURL string `json:"authorizationUrl"`
+	TokenURL         string `json:"tokenUrl"`
+	UserinfoURL      string `json:"userinfoUrl"`
+	Scopes           string `json:"scopes"`
+	ClientID         string `json:"clientId"`
+	ClientSecret     string `json:"clientSecret,omitempty"`
+	Enabled          bool   `json:"enabled"`
+	AutoProvision    bool   `json:"autoProvision"`
+	DefaultRoleID    string `json:"defaultRoleId,omitempty"`
 }
 
 func (s *Service) handleListAuthProviders(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromRequest(r.Context())
-	if s.pool == nil {
-		s.mu.RLock()
-		list := slices.Clone(s.memProviders[p.TenantID])
-		s.mu.RUnlock()
-		for i := range list {
-			if list[i].ClientSecret != "" {
-				list[i].ClientSecret = "********"
-			}
-		}
-		if list == nil {
-			list = []AuthProvider{}
-		}
-		writeJSON(w, http.StatusOK, list)
-		return
-	}
-	rows, err := s.pool.Query(r.Context(), `
-		SELECT id, kind, name, COALESCE(issuer_url, ''), COALESCE(client_id, ''),
-		       COALESCE(client_secret_enc, ''), enabled
-		FROM platform.auth_providers
-		WHERE tenant_id = $1 AND deleted_at IS NULL
-		ORDER BY created_at DESC`, p.TenantID)
+	saved, err := s.listSavedAuthProviders(r.Context(), p.TenantID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
-	list := []AuthProvider{}
-	for rows.Next() {
-		var ap AuthProvider
-		var sec string
-		if err := rows.Scan(&ap.ID, &ap.Kind, &ap.Name, &ap.IssuerURL, &ap.ClientID, &sec, &ap.Enabled); err == nil {
-			if sec != "" {
-				ap.ClientSecret = "********"
-			}
-			list = append(list, ap)
-		}
-	}
-	writeJSON(w, http.StatusOK, list)
+	writeJSON(w, http.StatusOK, mergePresetsWithSaved(saved))
 }
 
 func (s *Service) handleCreateAuthProvider(w http.ResponseWriter, r *http.Request) {
@@ -758,6 +701,19 @@ func (s *Service) handleCreateAuthProvider(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	body.ID = uuid.NewString()
+	body.Protocol = auth.NormalizeProtocol(body.Protocol)
+	if body.Enabled {
+		if err := auth.VerifyProviderConfig(r.Context(), body.Protocol, body.IssuerURL, body.AuthorizationURL, body.TokenURL, body.UserinfoURL, body.ClientID); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if body.Slug == "" {
+		body.Slug = auth.SanitizeProviderSlug(body.Name)
+		if body.Slug == "" {
+			body.Slug = body.ID
+		}
+	}
 	if s.pool == nil {
 		s.mu.Lock()
 		s.memProviders[p.TenantID] = append(s.memProviders[p.TenantID], body)
@@ -768,9 +724,15 @@ func (s *Service) handleCreateAuthProvider(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if _, err := s.pool.Exec(r.Context(), `
-		INSERT INTO platform.auth_providers (id, tenant_id, kind, name, issuer_url, client_id, client_secret_enc, enabled)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-		body.ID, p.TenantID, body.Kind, body.Name, body.IssuerURL, body.ClientID, body.ClientSecret, body.Enabled,
+		INSERT INTO platform.auth_providers (
+			id, tenant_id, slug, kind, name, protocol,
+			issuer_url, authorization_url, token_url, userinfo_url, scopes,
+			client_id, client_secret_enc, enabled, auto_provision, default_role_id
+		)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NULLIF($16, '')::uuid)`,
+		body.ID, p.TenantID, body.Slug, body.Kind, body.Name, body.Protocol,
+		body.IssuerURL, body.AuthorizationURL, body.TokenURL, body.UserinfoURL, body.Scopes,
+		body.ClientID, body.ClientSecret, body.Enabled, body.AutoProvision, body.DefaultRoleID,
 	); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -788,6 +750,13 @@ func (s *Service) handleUpdateAuthProvider(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "invalid json", http.StatusBadRequest)
 		return
 	}
+	body.Protocol = auth.NormalizeProtocol(body.Protocol)
+	if body.Enabled {
+		if err := auth.VerifyProviderConfig(r.Context(), body.Protocol, body.IssuerURL, body.AuthorizationURL, body.TokenURL, body.UserinfoURL, body.ClientID); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
 	if s.pool == nil {
 		s.mu.Lock()
 		list := s.memProviders[p.TenantID]
@@ -795,6 +764,9 @@ func (s *Service) handleUpdateAuthProvider(w http.ResponseWriter, r *http.Reques
 			if list[i].ID == id {
 				if body.ClientSecret == "" || body.ClientSecret == "********" {
 					body.ClientSecret = list[i].ClientSecret
+				}
+				if body.Slug == "" {
+					body.Slug = list[i].Slug
 				}
 				body.ID = id
 				list[i] = body
@@ -809,9 +781,14 @@ func (s *Service) handleUpdateAuthProvider(w http.ResponseWriter, r *http.Reques
 	if body.ClientSecret == "" || body.ClientSecret == "********" {
 		_, err := s.pool.Exec(r.Context(), `
 			UPDATE platform.auth_providers
-			SET kind = $3, name = $4, issuer_url = $5, client_id = $6, enabled = $7
+			SET kind = $3, name = $4, protocol = $5,
+			    issuer_url = $6, authorization_url = $7, token_url = $8, userinfo_url = $9, scopes = $10,
+			    client_id = $11, enabled = $12, auto_provision = $13,
+			    default_role_id = NULLIF($14, '')::uuid, updated_at = now()
 			WHERE id = $1 AND tenant_id = $2`,
-			id, p.TenantID, body.Kind, body.Name, body.IssuerURL, body.ClientID, body.Enabled,
+			id, p.TenantID, body.Kind, body.Name, body.Protocol,
+			body.IssuerURL, body.AuthorizationURL, body.TokenURL, body.UserinfoURL, body.Scopes,
+			body.ClientID, body.Enabled, body.AutoProvision, body.DefaultRoleID,
 		)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -820,9 +797,14 @@ func (s *Service) handleUpdateAuthProvider(w http.ResponseWriter, r *http.Reques
 	} else {
 		_, err := s.pool.Exec(r.Context(), `
 			UPDATE platform.auth_providers
-			SET kind = $3, name = $4, issuer_url = $5, client_id = $6, client_secret_enc = $7, enabled = $8
+			SET kind = $3, name = $4, protocol = $5,
+			    issuer_url = $6, authorization_url = $7, token_url = $8, userinfo_url = $9, scopes = $10,
+			    client_id = $11, client_secret_enc = $12, enabled = $13, auto_provision = $14,
+			    default_role_id = NULLIF($15, '')::uuid, updated_at = now()
 			WHERE id = $1 AND tenant_id = $2`,
-			id, p.TenantID, body.Kind, body.Name, body.IssuerURL, body.ClientID, body.ClientSecret, body.Enabled,
+			id, p.TenantID, body.Kind, body.Name, body.Protocol,
+			body.IssuerURL, body.AuthorizationURL, body.TokenURL, body.UserinfoURL, body.Scopes,
+			body.ClientID, body.ClientSecret, body.Enabled, body.AutoProvision, body.DefaultRoleID,
 		)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
