@@ -44,8 +44,7 @@ function ReportRowActions({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="h-7 px-2 text-xs"
+        size="icon"
         title="Edit Report"
         onClick={() => onEdit(report.id)}
       >
@@ -54,8 +53,8 @@ function ReportRowActions({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
-        className="h-7 px-2 text-xs text-destructive hover:text-destructive"
+        size="icon"
+        className="text-destructive hover:text-destructive"
         title="Delete Report"
         onClick={() => onDelete(report)}
       >

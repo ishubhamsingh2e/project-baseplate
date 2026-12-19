@@ -7,6 +7,7 @@ import {
   DockedSidePanel,
   DockedSidePanelBody,
   DockedSidePanelDescription,
+  DockedSidePanelFooter,
   DockedSidePanelHeader,
   DockedSidePanelTitle,
   EntityPage,
@@ -17,6 +18,7 @@ import {
   type ColumnDef,
   type FilterDefinition,
   type FilterValues,
+  type FormEngineHandle,
   type FormFieldConfig,
 } from "@platform/ui";
 import { DeleteConfirmDialog } from "../components/DeleteConfirmDialog";
@@ -186,7 +188,7 @@ function buildTemplateColumns(
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             title="Edit template"
             onClick={() => onEdit(row.original)}
           >
@@ -195,7 +197,7 @@ function buildTemplateColumns(
           <Button
             type="button"
             variant="ghost"
-            size="icon-sm"
+            size="icon"
             title="Delete template"
             className="text-destructive hover:text-destructive"
             onClick={() => onDelete(row.original)}
@@ -221,6 +223,7 @@ function TemplateSidePanel({
   onClose: () => void;
   onSubmit: (values: TemplateFormValues) => Promise<void>;
 }) {
+  const formRef = React.useRef<FormEngineHandle<TemplateFormValues>>(null);
   return (
     <DockedSidePanel>
       <DockedSidePanelHeader onClose={onClose}>
@@ -235,6 +238,7 @@ function TemplateSidePanel({
         {editing && (
           <FormEngine<any, TemplateFormValues>
             key={editing.id || "new-template"}
+            formRef={formRef}
             fields={TEMPLATE_FORM_FIELDS}
             defaultValues={editing}
             view="plain"
@@ -251,32 +255,28 @@ function TemplateSidePanel({
               }
               await onSubmit({ ...values, id: editing.id });
             }}
-            footer={({ isSubmitting }) => (
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onClose}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={isSubmitting || isSaving}
-                >
-                  {isSaving
-                    ? "Saving..."
-                    : isNew
-                      ? "Save Template"
-                      : "Update Template"}
-                </Button>
-              </div>
-            )}
           />
         )}
       </DockedSidePanelBody>
+      {editing && (
+        <DockedSidePanelFooter className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={isSaving}
+            onClick={() => formRef.current?.submit()}
+          >
+            {isSaving
+              ? "Saving..."
+              : isNew
+                ? "Save Template"
+                : "Update Template"}
+          </Button>
+        </DockedSidePanelFooter>
+      )}
     </DockedSidePanel>
   );
 }

@@ -92,6 +92,13 @@ export function EntityPageTableSkeleton({
   );
 }
 
+const SELECT_COL_WIDTH = 32;
+const SELECT_COL_STYLE: React.CSSProperties = {
+  width: SELECT_COL_WIDTH,
+  minWidth: SELECT_COL_WIDTH,
+  maxWidth: SELECT_COL_WIDTH,
+};
+
 function TableHeaderSection({
   headerGroups,
   sortBy,
@@ -125,13 +132,22 @@ function TableHeaderSection({
               Boolean(sortKey);
             const isActiveSort = isSortable && sortBy === sortKey;
 
+            const isSelectCol = header.column.id === "__select__";
+
             return (
               <th
                 key={header.id}
-                style={colDef.size ? { width: colDef.size } : undefined}
+                style={
+                  isSelectCol
+                    ? SELECT_COL_STYLE
+                    : colDef.size
+                      ? { width: colDef.size }
+                      : undefined
+                }
                 className={cn(
                   "px-3 py-2 font-semibold text-foreground/80 uppercase tracking-wider text-[11px] whitespace-nowrap",
-                  header.column.id === "__select__" && "w-10 px-3 text-center",
+                  isSelectCol &&
+                    "sticky left-0 z-20 w-8 min-w-8 max-w-8 pl-3 pr-1.5 text-left bg-card",
                   meta?.className,
                   meta?.headerClassName,
                 )}
@@ -165,7 +181,7 @@ function TableHeaderSection({
                   <div
                     className={cn(
                       "flex items-center gap-1.5",
-                      header.column.id === "__select__" && "justify-center",
+                      header.column.id === "__select__" && "justify-start",
                     )}
                   >
                     {flexRender(
@@ -212,11 +228,17 @@ function TableLoadingRows({
         >
           {effectiveColumns.map((col: any, cIdx: number) => {
             const colId = col.id || col.accessorKey || `col-${cIdx}`;
-            if (columnVisibility[colId] === false) return null;
+            if (colId !== "__select__" && columnVisibility[colId] === false) {
+              return null;
+            }
             if (colId === "__select__") {
               return (
-                <td key={colId} className="w-10 px-3 py-1.5 text-center">
-                  <Skeleton className="size-3.5 mx-auto rounded-[3px]" />
+                <td
+                  key={colId}
+                  style={SELECT_COL_STYLE}
+                  className="sticky left-0 z-10 w-8 min-w-8 max-w-8 pl-3 pr-1.5 py-1.5 text-left bg-card"
+                >
+                  <Skeleton className="size-3.5 rounded-[3px]" />
                 </td>
               );
             }
@@ -421,7 +443,7 @@ function TableDataRow({
       }}
       tabIndex={onRowClick ? 0 : undefined}
       className={cn(
-        "transition-colors border-b border-border/60",
+        "group transition-colors border-b border-border/60",
         isCompact ? "h-8.5" : "h-11",
         isSelected
           ? "bg-primary/5 hover:bg-primary/10"
@@ -435,14 +457,22 @@ function TableDataRow({
         const meta = colDef.meta as
           | { className?: string; cellClassName?: string }
           | undefined;
+        const isSelectCol = cell.column.id === "__select__";
         return (
           <td
             key={cell.id}
-            style={colDef.size ? { width: colDef.size } : undefined}
+            style={
+              isSelectCol
+                ? SELECT_COL_STYLE
+                : colDef.size
+                  ? { width: colDef.size }
+                  : undefined
+            }
             className={cn(
               "px-3 text-foreground whitespace-nowrap",
               isCompact ? "py-1.5" : "py-2.5",
-              cell.column.id === "__select__" && "text-center w-10 px-3",
+              isSelectCol &&
+                "sticky left-0 z-10 text-left w-8 min-w-8 max-w-8 pl-3 pr-1.5 bg-card group-hover:bg-muted",
               meta?.className,
               meta?.cellClassName,
             )}
@@ -733,7 +763,7 @@ export function EntityPageTable({
       enableSorting: false,
       enableHiding: false,
       header: () => (
-        <div className="flex items-center justify-center">
+        <div className="flex items-center justify-start">
           <Checkbox
             checked={isAllSelected}
             onCheckedChange={toggleSelectAll}
@@ -745,7 +775,7 @@ export function EntityPageTable({
         const id = resolveId(row.original, row.index);
         return (
           <div
-            className="flex items-center justify-center"
+            className="flex items-center justify-start"
             onClick={(e) => e.stopPropagation()}
           >
             <Checkbox
@@ -756,7 +786,7 @@ export function EntityPageTable({
           </div>
         );
       },
-      size: 40,
+      size: SELECT_COL_WIDTH,
     };
     return [selectCol, ...columns];
   }, [

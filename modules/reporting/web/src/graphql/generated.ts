@@ -28,6 +28,7 @@ export interface QueryPreviewResult {
   keys: Array<string>;
   rows: Array<Array<string>>;
   totalShown: number;
+  hasMore: boolean;
 }
 
 export interface PdfPreviewResult {
@@ -141,7 +142,7 @@ export interface QueryOperations {
   previewSqlReport: { args: { sqlText: string; paramsJson?: string | null }; result: QueryPreviewResult };
   reportRuns: { args: { limit?: number | null }; result: Array<ReportRun> };
   reportTemplates: { args: Record<string, never>; result: Array<ReportTemplate> };
-  runSavedReportPreview: { args: { id: string; paramsJson?: string | null }; result: QueryPreviewResult };
+  runSavedReportPreview: { args: { id: string; paramsJson?: string | null; limit?: number | null; offset?: number | null }; result: QueryPreviewResult };
   savedReports: { args: Record<string, never>; result: Array<SavedReport> };
 }
 

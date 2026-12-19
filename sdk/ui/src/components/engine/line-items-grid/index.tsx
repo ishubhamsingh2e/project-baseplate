@@ -220,12 +220,12 @@ function LineItemRow({
         <td className="py-2 px-3 text-center">
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             onClick={() => onRemove(idx)}
-            className="size-6 text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10"
+            className="text-muted-foreground/60 hover:text-destructive hover:bg-destructive/10"
             title="Remove line"
           >
-            <Trash2 className="size-3" />
+            <Trash2 />
           </Button>
         </td>
       )}

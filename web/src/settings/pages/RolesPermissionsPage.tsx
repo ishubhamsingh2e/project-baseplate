@@ -7,11 +7,13 @@ import {
   DockedSidePanel,
   DockedSidePanelBody,
   DockedSidePanelDescription,
+  DockedSidePanelFooter,
   DockedSidePanelHeader,
   DockedSidePanelTitle,
   FormEngine,
   type ColumnDef,
   type FilterDefinition,
+  type FormEngineHandle,
   type FormFieldset,
 } from "@platform/ui";
 import { useCan } from "@platform/web-sdk";
@@ -28,6 +30,7 @@ export function RolesPermissionsPage() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = React.useState<RoleRecord | null>(null);
   const [isNew, setIsNew] = React.useState(false);
+  const formRef = React.useRef<FormEngineHandle<RoleRecord>>(null);
 
   const { data: roles = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["system", "rbac-roles"],
@@ -160,7 +163,7 @@ export function RolesPermissionsPage() {
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             aria-label="Delete"
             onClick={(e) => {
               e.stopPropagation();
@@ -268,6 +271,7 @@ export function RolesPermissionsPage() {
               {editing && (
                 <FormEngine<any, RoleRecord>
                   key={editing.id || "new-role"}
+                  formRef={formRef}
                   fieldsets={fieldsets}
                   defaultValues={editing}
                   view="plain"
@@ -278,37 +282,32 @@ export function RolesPermissionsPage() {
                     if (!canWrite) return;
                     await saveMutation.mutateAsync({ ...values, id: editing.id });
                   }}
-                  footer={({ isSubmitting }) =>
-                    canWrite ? (
-                      <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEditing(null);
-                            setIsNew(false);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={isSubmitting || saveMutation.isPending}
-                        >
-                          {saveMutation.isPending
-                            ? "Saving..."
-                            : isNew
-                              ? "Save"
-                              : "Update"}
-                        </Button>
-                      </div>
-                    ) : null
-                  }
                 />
               )}
             </DockedSidePanelBody>
+            {editing && canWrite && (
+              <DockedSidePanelFooter className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEditing(null);
+                    setIsNew(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={saveMutation.isPending}
+                  onClick={() => formRef.current?.submit()}
+                >
+                  {saveMutation.isPending ? "Saving..." : isNew ? "Save" : "Update"}
+                </Button>
+              </DockedSidePanelFooter>
+            )}
           </DockedSidePanel>
         }
       />

@@ -7,13 +7,15 @@ import {
   DockedSidePanel,
   DockedSidePanelBody,
   DockedSidePanelDescription,
+  DockedSidePanelFooter,
   DockedSidePanelHeader,
   DockedSidePanelTitle,
-  Input,
-  Label,
+  FormEngine,
   toast,
   type ColumnDef,
   type FilterDefinition,
+  type FormEngineHandle,
+  type FormFieldConfig,
 } from "@platform/ui";
 import { getCSRFCookie, useCan } from "@platform/web-sdk";
 import {
@@ -115,23 +117,39 @@ const RELEASE_COLUMNS: ColumnDef<ReleaseRecordView>[] = [
   },
 ];
 
+interface InstallPluginFormValues {
+  pluginFile: File | null;
+  releaseNotes: string;
+}
+
+const INSTALL_PLUGIN_FIELDS: FormFieldConfig<InstallPluginFormValues>[] = [
+  {
+    name: "pluginFile",
+    label: "Plugin Archive (.plugin)",
+    type: "file",
+    accept: ".plugin,.tar.gz,.tgz",
+    required: true,
+    validation: { required: "Please choose a .plugin archive." },
+  },
+  {
+    name: "releaseNotes",
+    label: "Release Notes (Optional)",
+    type: "textarea",
+    rows: 5,
+    placeholder: "Summary of changes, breaking notes, or rollback guidance...",
+  },
+];
+
 function InstallPluginSidePanel({
-  pluginFile,
-  setPluginFile,
-  releaseNotes,
-  setReleaseNotes,
   isPending,
   onClose,
   onInstall,
 }: {
-  pluginFile: File | null;
-  setPluginFile: (f: File | null) => void;
-  releaseNotes: string;
-  setReleaseNotes: (v: string) => void;
   isPending: boolean;
   onClose: () => void;
-  onInstall: () => void;
+  onInstall: (values: InstallPluginFormValues) => Promise<unknown>;
 }) {
+  const formRef = React.useRef<FormEngineHandle<InstallPluginFormValues>>(null);
   return (
     <DockedSidePanel>
       <DockedSidePanelHeader onClose={onClose}>
@@ -140,48 +158,33 @@ function InstallPluginSidePanel({
           Verifies Ed25519 signature and SHA-256 checksum before atomic swap
         </DockedSidePanelDescription>
       </DockedSidePanelHeader>
-      <DockedSidePanelBody className="p-4 space-y-4">
-        <div className="space-y-1.5">
-          <Label htmlFor="plugin-archive" className="text-xs font-medium">
-            Plugin Archive (.plugin)
-          </Label>
-          <Input
-            id="plugin-archive"
-            type="file"
-            accept=".plugin,.tar.gz,.tgz"
-            onChange={(e) => setPluginFile(e.target.files?.[0] ?? null)}
-            className="text-xs"
-          />
-        </div>
-
-        <div className="space-y-1.5">
-          <Label htmlFor="release-notes" className="text-xs font-medium">
-            Release Notes (Optional)
-          </Label>
-          <textarea
-            id="release-notes"
-            rows={5}
-            value={releaseNotes}
-            onChange={(e) => setReleaseNotes(e.target.value)}
-            placeholder="Summary of changes, breaking notes, or rollback guidance..."
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!pluginFile || isPending}
-            onClick={onInstall}
-          >
-            {isPending ? "Installing..." : "Verify & Install"}
-          </Button>
-        </div>
+      <DockedSidePanelBody className="p-4">
+        <FormEngine<any, InstallPluginFormValues>
+          formRef={formRef}
+          fields={INSTALL_PLUGIN_FIELDS}
+          defaultValues={{ pluginFile: null, releaseNotes: "" }}
+          view="plain"
+          orientation="vertical"
+          density="compact"
+          syncWithUrl={false}
+          onSubmit={async ({ data }) => {
+            await onInstall(data);
+          }}
+        />
       </DockedSidePanelBody>
+      <DockedSidePanelFooter className="flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={isPending}
+          onClick={() => formRef.current?.submit()}
+        >
+          {isPending ? "Installing..." : "Verify & Install"}
+        </Button>
+      </DockedSidePanelFooter>
     </DockedSidePanel>
   );
 }
@@ -238,32 +241,28 @@ function ReleaseDetailsSidePanel({
               </div>
             </div>
 
-            {canManage && selected.status !== "active" && (
-              <div className="pt-2">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={isRollbackPending}
-                  onClick={() => onRollback(selected.id)}
-                  className="w-full gap-1.5 cursor-pointer"
-                >
-                  <AppIcon
-                    icon={ArrowCounterClockwise}
-                    size="sm"
-                    color="inherit"
-                  />
-                  <span>
-                    {isRollbackPending
-                      ? "Rolling back..."
-                      : `Rollback to ${selected.version}`}
-                  </span>
-                </Button>
-              </div>
-            )}
           </>
         )}
       </DockedSidePanelBody>
+      {selected && canManage && selected.status !== "active" && (
+        <DockedSidePanelFooter>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={isRollbackPending}
+            onClick={() => onRollback(selected.id)}
+            className="w-full gap-1.5 cursor-pointer"
+          >
+            <AppIcon icon={ArrowCounterClockwise} size="sm" color="inherit" />
+            <span>
+              {isRollbackPending
+                ? "Rolling back..."
+                : `Rollback to ${selected.version}`}
+            </span>
+          </Button>
+        </DockedSidePanelFooter>
+      )}
     </DockedSidePanel>
   );
 }
@@ -275,8 +274,6 @@ export function UpdatesPluginsPage() {
     null,
   );
   const [uploadOpen, setUploadOpen] = React.useState(false);
-  const [pluginFile, setPluginFile] = React.useState<File | null>(null);
-  const [releaseNotes, setReleaseNotes] = React.useState("");
 
   const historyQuery = useQuery({
     queryKey: ["system", "releaseHistory"],
@@ -304,7 +301,7 @@ export function UpdatesPluginsPage() {
   });
 
   const uploadMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ pluginFile, releaseNotes }: InstallPluginFormValues) => {
       if (!pluginFile) throw new Error("Please choose a .plugin archive");
       const formData = new FormData();
       formData.set("file", pluginFile);
@@ -327,8 +324,6 @@ export function UpdatesPluginsPage() {
     onSuccess: (rec) => {
       toast.success(`Installed ${rec.targetId} ${rec.version}`);
       setUploadOpen(false);
-      setPluginFile(null);
-      setReleaseNotes("");
       void queryClient.invalidateQueries({
         queryKey: ["system", "releaseHistory"],
       });
@@ -410,13 +405,9 @@ export function UpdatesPluginsPage() {
       sidePanel={
         uploadOpen ? (
           <InstallPluginSidePanel
-            pluginFile={pluginFile}
-            setPluginFile={setPluginFile}
-            releaseNotes={releaseNotes}
-            setReleaseNotes={setReleaseNotes}
             isPending={uploadMutation.isPending}
             onClose={() => setUploadOpen(false)}
-            onInstall={() => uploadMutation.mutate()}
+            onInstall={(values) => uploadMutation.mutateAsync(values)}
           />
         ) : (
           <ReleaseDetailsSidePanel

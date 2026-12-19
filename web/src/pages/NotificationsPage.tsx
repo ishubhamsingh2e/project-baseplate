@@ -66,7 +66,7 @@ function NotificationRowControls({
       <Button
         type="button"
         variant="ghost"
-        size="icon-xs"
+        size="icon"
         onClick={() => void onToggleStar(item.id)}
         aria-label={item.isStarred ? "Remove star" : "Star notification"}
         title={item.isStarred ? "Remove star" : "Star notification"}
@@ -83,7 +83,7 @@ function NotificationRowControls({
       <Button
         type="button"
         variant="ghost"
-        size="icon-xs"
+        size="icon"
         onClick={() => void onMarkRead(item.id, !item.isRead)}
         aria-label={item.isRead ? "Mark as unread" : "Mark as read"}
         title={item.isRead ? "Mark as unread" : "Mark as read"}
@@ -328,7 +328,7 @@ function NotificationsMobileList({
               <Button
                 type="button"
                 variant="ghost"
-                size="icon-xs"
+                size="icon"
                 onClick={() => void onDelete(item.id)}
                 aria-label={`Delete ${item.title}`}
                 title="Delete notification"
@@ -464,7 +464,7 @@ function NotificationsDesktopTable({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon"
                     onClick={() => void onDelete(item.id)}
                     aria-label={`Delete ${item.title}`}
                     title="Delete notification"

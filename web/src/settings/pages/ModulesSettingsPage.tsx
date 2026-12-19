@@ -89,6 +89,7 @@ export function ModulesSettingsPage() {
             checked={row.original.enabled}
             disabled={!canManage || toggleMutation.isPending}
             aria-label={`Toggle ${row.original.name} enabled`}
+            className={"cursor-pointer"}
             onCheckedChange={(checked) =>
               toggleMutation.mutate({
                 id: row.original.id,

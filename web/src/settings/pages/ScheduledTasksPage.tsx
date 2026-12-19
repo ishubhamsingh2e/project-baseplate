@@ -7,6 +7,7 @@ import {
   DockedSidePanel,
   DockedSidePanelBody,
   DockedSidePanelDescription,
+  DockedSidePanelFooter,
   DockedSidePanelHeader,
   DockedSidePanelTitle,
   FormEngine,
@@ -362,7 +363,7 @@ function buildScheduledTaskColumns({
               >
                 <Button
                   type="button"
-                  size="icon-xs"
+                  size="icon"
                   variant="ghost"
                   title="Run Now"
                   disabled={isRunPending}
@@ -372,7 +373,7 @@ function buildScheduledTaskColumns({
                 </Button>
                 <Button
                   type="button"
-                  size="icon-xs"
+                  size="icon"
                   variant="ghost"
                   title="Delete Task"
                   onClick={() => onDelete(row.original.id)}
@@ -471,30 +472,24 @@ function ScheduledTaskSidePanel({
             density="compact"
             syncWithUrl={false}
             onSubmit={async ({ data: values }) => onSubmit(values)}
-            footer={({ isSubmitting }) =>
-              canManage ? (
-                <div className="flex justify-end gap-2 pt-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={onClose}
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    type="submit"
-                    size="sm"
-                    disabled={isSubmitting || isSaving}
-                  >
-                    {isSaving ? "Syncing..." : "Save & Sync"}
-                  </Button>
-                </div>
-              ) : null
-            }
           />
         )}
       </DockedSidePanelBody>
+      {editing && canManage && (
+        <DockedSidePanelFooter className="flex justify-end gap-2">
+          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={isSaving}
+            onClick={() => taskFormRef.current?.submit()}
+          >
+            {isSaving ? "Syncing..." : "Save & Sync"}
+          </Button>
+        </DockedSidePanelFooter>
+      )}
     </DockedSidePanel>
   );
 }

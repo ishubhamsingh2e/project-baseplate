@@ -14,12 +14,14 @@ import {
   DockedSidePanel,
   DockedSidePanelBody,
   DockedSidePanelDescription,
+  DockedSidePanelFooter,
   DockedSidePanelHeader,
   DockedSidePanelTitle,
   FormEngine,
   toast,
   type ColumnDef,
   type FilterDefinition,
+  type FormEngineHandle,
   type FormFieldConfig,
 } from "@platform/ui";
 import { useAuth, useCan } from "@platform/web-sdk";
@@ -64,16 +66,20 @@ function buildUserAccessColumns({
       header: "User",
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
+          {row.original.isSuperAdmin && (
+            <Badge
+              variant="default"
+              title="Super Admin"
+              className="px-1.5 text-[10px]"
+            >
+              SA
+            </Badge>
+          )}
           <span className="font-medium text-foreground">
             {row.original.email}
           </span>
           {currentUserId === row.original.id && (
             <span className="text-[11px] text-muted-foreground">(you)</span>
-          )}
-          {row.original.isSuperAdmin && (
-            <Badge variant="default" className="text-[10px]">
-              Super Admin
-            </Badge>
           )}
         </div>
       ),
@@ -129,7 +135,7 @@ function buildUserAccessColumns({
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
+              size="icon"
               aria-label="Delete user"
               onClick={(e) => {
                 e.stopPropagation();
@@ -166,6 +172,7 @@ function UserAccessSidePanel({
   onSubmit: (values: UserFormValues) => Promise<void>;
   onRequestDelete: (user: UserAccessView) => void;
 }) {
+  const formRef = React.useRef<FormEngineHandle<UserFormValues>>(null);
   return (
     <DockedSidePanel>
       <DockedSidePanelHeader onClose={onClose}>
@@ -182,6 +189,7 @@ function UserAccessSidePanel({
         {editing && (
           <FormEngine<any, UserFormValues>
             key={isNew ? "new-user" : editing.id}
+            formRef={formRef}
             fields={fields}
             defaultValues={{
               email: editing.email,
@@ -196,51 +204,45 @@ function UserAccessSidePanel({
             density="compact"
             syncWithUrl={false}
             onSubmit={async ({ data: values }) => onSubmit(values)}
-            footer={({ isSubmitting }) =>
-              canWrite ? (
-                <div className="flex items-center justify-between gap-2 pt-2">
-                  <div>
-                    {!isNew && !isEditingSelf && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => onRequestDelete(editing)}
-                      >
-                        Remove User
-                      </Button>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={onClose}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="submit"
-                      size="sm"
-                      disabled={isSubmitting || isSaving}
-                    >
-                      {isSaving
-                        ? isNew
-                          ? "Creating..."
-                          : "Updating..."
-                        : isNew
-                          ? "Create User"
-                          : "Update"}
-                    </Button>
-                  </div>
-                </div>
-              ) : null
-            }
           />
         )}
       </DockedSidePanelBody>
+      {editing && canWrite && (
+        <DockedSidePanelFooter className="flex items-center justify-between gap-2">
+          <div>
+            {!isNew && !isEditingSelf && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive"
+                onClick={() => onRequestDelete(editing)}
+              >
+                Remove User
+              </Button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={isSaving}
+              onClick={() => formRef.current?.submit()}
+            >
+              {isSaving
+                ? isNew
+                  ? "Creating..."
+                  : "Updating..."
+                : isNew
+                  ? "Create User"
+                  : "Update"}
+            </Button>
+          </div>
+        </DockedSidePanelFooter>
+      )}
     </DockedSidePanel>
   );
 }

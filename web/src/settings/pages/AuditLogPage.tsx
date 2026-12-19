@@ -235,19 +235,19 @@ export function AuditLogPage() {
 
   const columns: ColumnDef<AuditLogEntry>[] = [
     {
-      accessorKey: "operation",
-      header: "Operation",
-      cell: ({ row }) => (
-        <span className="font-mono text-xs font-medium">
-          {row.original.operation}
-        </span>
-      ),
-    },
-    {
       accessorKey: "tableName",
       header: "Resource",
       cell: ({ row }) => (
         <span className="font-mono text-xs">{row.original.tableName}</span>
+      ),
+    },
+    {
+      accessorKey: "operation",
+      header: "Operation",
+      cell: ({ row }) => (
+        <span className="font-mono text-xs">
+          {row.original.operation}
+        </span>
       ),
     },
     {

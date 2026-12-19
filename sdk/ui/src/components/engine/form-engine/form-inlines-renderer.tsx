@@ -168,13 +168,13 @@ export function FormInlinesRenderer<
                         <Button
                           type="button"
                           variant="ghost"
-                          size="icon-xs"
+                          size="icon"
                           onClick={() => remove(index)}
                           aria-label={`Delete row ${index + 1}`}
                           className="text-muted-foreground hover:text-destructive cursor-pointer"
                           title="Delete row"
                         >
-                          <Trash2 className="size-3" />
+                          <Trash2 />
                         </Button>
                       </TableCell>
                     )}

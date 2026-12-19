@@ -7,11 +7,13 @@ import {
   DockedSidePanel,
   DockedSidePanelBody,
   DockedSidePanelDescription,
+  DockedSidePanelFooter,
   DockedSidePanelHeader,
   DockedSidePanelTitle,
   FormEngine,
   type ColumnDef,
   type FilterDefinition,
+  type FormEngineHandle,
   type FormFieldConfig,
 } from "@platform/ui";
 import { useCan } from "@platform/web-sdk";
@@ -36,6 +38,7 @@ export function WebhooksSettingsPage() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = React.useState<WebhookFormValues | null>(null);
   const [isNew, setIsNew] = React.useState(false);
+  const formRef = React.useRef<FormEngineHandle<WebhookFormValues>>(null);
 
   const { data = [], isLoading, error, refetch, isFetching } = useQuery({
     queryKey: ["system", "webhooks"],
@@ -148,7 +151,7 @@ export function WebhooksSettingsPage() {
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon"
             aria-label="Delete"
             onClick={(e) => {
               e.stopPropagation();
@@ -261,6 +264,7 @@ export function WebhooksSettingsPage() {
               {editing && (
                 <FormEngine<any, WebhookFormValues>
                   key={editing.id || "new-webhook"}
+                  formRef={formRef}
                   fields={fields}
                   defaultValues={editing}
                   view="plain"
@@ -271,37 +275,32 @@ export function WebhooksSettingsPage() {
                     if (!canManage) return;
                     await saveMutation.mutateAsync({ ...values, id: editing.id });
                   }}
-                  footer={({ isSubmitting }) =>
-                    canManage ? (
-                      <div className="flex justify-end gap-2 pt-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEditing(null);
-                            setIsNew(false);
-                          }}
-                        >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          size="sm"
-                          disabled={isSubmitting || saveMutation.isPending}
-                        >
-                          {saveMutation.isPending
-                            ? "Saving..."
-                            : isNew
-                              ? "Save"
-                              : "Update"}
-                        </Button>
-                      </div>
-                    ) : null
-                  }
                 />
               )}
             </DockedSidePanelBody>
+            {editing && canManage && (
+              <DockedSidePanelFooter className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setEditing(null);
+                    setIsNew(false);
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={saveMutation.isPending}
+                  onClick={() => formRef.current?.submit()}
+                >
+                  {saveMutation.isPending ? "Saving..." : isNew ? "Save" : "Update"}
+                </Button>
+              </DockedSidePanelFooter>
+            )}
           </DockedSidePanel>
         }
       />
